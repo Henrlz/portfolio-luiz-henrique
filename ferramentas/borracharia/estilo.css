@@ -231,12 +231,6 @@ label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .mb pre{background:#0d0d0d;padding:12px;border-radius:6px;font-size:12px;overflow:auto;max-height:45vh;white-space:pre-wrap;word-break:break-word}
 .mf{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #2a2a2a;flex-wrap:wrap;flex:none}
 .mf .btn{flex:1}
-.menu-m{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.menu-m button{background:#232323;border:1px solid #2f2f2f;border-radius:10px;padding:16px 12px;text-align:left;color:var(--tx);font-weight:600;cursor:pointer;min-height:56px}
-.menu-m button.on{border-color:var(--y);color:var(--y)}
-.menu-g{grid-column:1/-1;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--mu);margin-top:8px}
-.quem{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.quem b{display:block;font-size:17px}
 
 #toast{position:fixed;left:12px;right:12px;bottom:calc(var(--bnav) + 14px);display:flex;flex-direction:column;gap:8px;z-index:60;pointer-events:none}
 .t{background:#222;border-left:4px solid var(--y);padding:12px 14px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.6);animation:surge .2s}
@@ -327,7 +321,6 @@ label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .av{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:50%;object-fit:cover;background:var(--y);color:#111;font-family:var(--cond);font-weight:700;letter-spacing:.02em;line-height:1;box-shadow:0 0 0 2px #0b0b0b,0 0 0 3.5px var(--y);vertical-align:middle}
 .avbtn{background:none;border:0;padding:0;cursor:pointer;border-radius:50%;display:inline-flex;flex:none}
 .avbtn:active{transform:scale(.94)}
-.quem .btn.link{display:inline-block;width:auto;color:var(--y);padding:4px 0 0;min-height:0;font-size:13.5px}
 .pess{display:inline-flex;align-items:center;gap:12px}
 .foto-ed{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 0 2px}
 .foto-ed .av{box-shadow:0 0 0 3px #1b1b1b,0 0 0 6px var(--y)}
@@ -339,3 +332,41 @@ label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .marca{display:block;width:100%;max-width:300px;height:auto;aspect-ratio:760/506;margin:0 auto -4px;mix-blend-mode:lighten}
 @media (max-height:700px){.marca{max-width:230px}}
 .lbox .pneu.gira{margin:4px auto 0}
+
+/* ---------- menu: crachá + ficha da oficina ---------- */
+.mn{background:#0e0e0e;width:100%;max-height:94vh;max-height:94dvh;display:flex;flex-direction:column;overflow:hidden;animation:sobe .22s ease-out}
+.mn .faixa{height:8px}
+.mn-top{display:flex;align-items:flex-start;gap:10px;padding:20px 14px 8px 18px}
+.cracha{position:relative;flex:1;max-width:330px;display:flex;align-items:center;gap:12px;padding:26px 14px 13px;border-radius:7px;color:#111;
+  background:linear-gradient(var(--y) 0 18px,var(--paper) 18px);transform:rotate(-1.3deg);box-shadow:0 10px 24px rgba(0,0,0,.55)}
+.cracha::before{content:"";position:absolute;top:6px;left:50%;width:44px;height:7px;margin-left:-22px;border-radius:4px;background:#0e0e0e}
+.cracha .av.quad{border-radius:4px;box-shadow:0 0 0 2px #111}
+.cr-t{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.cr-t b{font-family:var(--cond);font-size:20px;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere}
+.cr-t span{margin-top:6px;background:#111;color:var(--y);font-family:var(--cond);font-weight:700;font-size:11px;letter-spacing:.09em;text-transform:uppercase;padding:3px 7px 2px;border-radius:2px}
+.cr-t em{font-style:normal;font-size:12px;color:#6d6658;margin-top:6px}
+.cr-t button{background:none;border:0;padding:2px 0 0;color:#8f5b00;font-size:12px;text-decoration:underline;cursor:pointer}
+.mn-x{margin-left:auto;background:none;border:0;color:var(--mu);font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;padding:6px 2px;cursor:pointer}
+.mn-l{overflow:auto;padding:4px 18px 12px}
+.mn-g{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-family:var(--cond);font-weight:700;font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--y)}
+.mn-g::after{content:"";flex:1;border-top:1px dashed #3a3a3a}
+.mn-l button{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;background:none;border:0;border-bottom:1px dashed #2a2a2a;padding:13px 2px;color:#f2f2f2;
+  font-family:var(--cond);font-weight:700;font-size:19px;letter-spacing:.03em;text-transform:uppercase;text-align:left;cursor:pointer}
+.mn-l button small{font:600 12.5px/1.2 "Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:0;color:var(--mu);white-space:nowrap}
+.mn-l button small.g{color:#6fd394} .mn-l button small.r{color:#ff7a6e} .mn-l button small.y{color:var(--y)}
+.mn-l button:active{background:#191919}
+.mn-l button.on{width:calc(100% + 36px);margin:0 -18px;padding:13px 20px;background:var(--y);color:#111;border-bottom-color:transparent}
+.mn-l button.on small{color:#4a3c00}
+.mn-f{display:flex;align-items:center;justify-content:space-between;padding:6px 18px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #1f1f1f}
+.mn-sair{background:none;border:0;color:#ff7a6e;font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.08em;text-transform:uppercase;padding:12px 0;cursor:pointer}
+.mn-f span{font-family:var(--cond);font-style:italic;font-size:12px;color:#555;letter-spacing:.06em;text-transform:uppercase}
+@media (min-width:600px){
+  #modal .mn-bk{justify-content:flex-end;align-items:stretch}
+  .mn{width:400px;max-height:none;height:100%;animation:entra .22s ease-out}
+}
+@keyframes entra{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
+
+/* ---------- venda de pneu ---------- */
+.pseg{display:flex;gap:6px;margin-bottom:10px}
+.pseg button{flex:1;padding:11px 4px;border:1px solid #333;background:#1f1f1f;color:#ddd;border-radius:6px;cursor:pointer;font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.04em;text-transform:uppercase}
+.pseg button.on{background:var(--y);border-color:var(--y);color:#111}

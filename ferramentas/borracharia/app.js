@@ -9,9 +9,9 @@
    ============================================================= */
 
 const KEY = 'pb_dados_v1', SKEY = 'pb_sessao_v1', LKEY = 'pb_trava_v1', MKEY = 'pb_modo';
-const FUNCOES = { func: 'Funcionário', ger: 'Gerência', adm: 'Gerência (total)' };
+const FUNCOES = { func: 'Funcionário', ger: 'ADM', adm: 'Controle total' };
 const FORMAS = ['Dinheiro', 'PIX', 'Débito', 'Crédito'];
-const CATEGORIAS = ['Pneu novo', 'Pneu usado / remold', 'Câmara de ar', 'Válvula / bico', 'Remendo / manchão', 'Chumbo de balanceamento', 'Ferramenta / insumo', 'Outros'];
+const CATEGORIAS = ['Pneu novo', 'Pneu usado', 'Pneu remold', 'Pneu riscado', 'Câmara de ar', 'Parafuso de roda', 'Válvula / bico', 'Remendo / manchão', 'Óleo', 'Peça de moto', 'Ferramenta / insumo', 'Outros'];
 const UNIDADES = ['un', 'par', 'jogo', 'cx', 'kg', 'm'];
 const CAT_ENT = ['Venda avulsa', 'Recebimento', 'Reforço de troco', 'Outros'];
 const CAT_SAI = ['Sangria', 'Despesa', 'Compra de material', 'Vale funcionário', 'Pagamento fornecedor', 'Outros'];
@@ -83,6 +83,7 @@ const IC = {
   caixa: svg('<rect x="3" y="7" width="18" height="12" rx="1.5"/><path d="M3 11h18M7 15h3M7 7V4h10v3"/>'),
   pneu: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),
   estoque: svg('<path d="M3 7.5l9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>'),
+  lista: svg('<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4M8.5 10h7M8.5 14h7M8.5 18h4"/>'),
   menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>')
 };
 function pneu(s = 64, cls = '') {
@@ -94,9 +95,15 @@ const marca = () => `<img class="marca" src="icones/logo.webp" alt="Paulinho Bor
 
 /* ---------------- dados ---------------- */
 const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: 'Av. Saul Elkind, 400 · Londrina - PR · (43) 3026-6557', rodape: 'Qualidade, confiança e segurança sempre! Obrigado pela preferência.', ultimoBackup: 0 });
-const catalogoPadrao = () => [['Conserto de furo (remendo)', 35], ['Montagem / desmontagem', 25], ['Balanceamento (por roda)', 25], ['Troca de câmara de ar', 30],
-['Troca de válvula / bico', 15], ['Vulcanização', 80], ['Rodízio de pneus', 40], ['Calibragem', 0], ['Socorro externo', 80], ['Alinhamento', 70], ['Troca de óleo (mão de obra)', 30]]
-  .map(([nome, preco]) => ({ id: uid(), nome, preco, ativo: true }));
+const catalogoPadrao = () => ['Conserto de pneu', 'Montagem', 'Rodízio', 'Rodízio sem montagem', 'Rosca de roda', 'Troca de óleo mineral', 'Troca de óleo semissintético',
+  'Troca de bico', 'Troca de válvula', 'Vulcanização', 'Troca de pastilha (moto)', 'Troca de relação (moto)', 'Esticar corrente', 'Engraxar corrente', 'Socorro externo']
+  .map(nome => ({ id: uid(), nome, preco: 0, ativo: true }));   // preços definidos pela gerência em Equipe e serviços
+/* o que a oficina vende; carro e moto em itens separados, porque o estoque é diferente */
+const produtosPadrao = () => [['Pneu novo · carro', 'Pneu novo', 'Carro'], ['Pneu novo · moto', 'Pneu novo', 'Moto'], ['Pneu usado · carro', 'Pneu usado', 'Carro'], ['Pneu usado · moto', 'Pneu usado', 'Moto'],
+  ['Pneu remold · carro', 'Pneu remold', 'Carro'], ['Pneu remold · moto', 'Pneu remold', 'Moto'],
+  ['Pneu riscado · carro', 'Pneu riscado', 'Carro'], ['Pneu riscado · moto', 'Pneu riscado', 'Moto'], ['Câmara de ar · moto', 'Câmara de ar', 'Moto'], ['Parafuso de roda · carro', 'Parafuso de roda', 'Carro'], ['Parafuso de roda · moto', 'Parafuso de roda', 'Moto']]
+  .map(([nome, cat, cod]) => ({ id: uid(), nome, cat, cod, un: 'un', qtd: 0, min: 0, custo: 0, preco: 0, ativo: true, criadoEm: agora() }));
+const baixoEst = p => p.qtd < 0 || (p.min > 0 && p.qtd <= p.min);   // mínimo 0 = sem alerta
 function novoDB() {
   return {
     versao: 2, criadoEm: Date.now(), demo: false,
@@ -454,11 +461,12 @@ function telaSetup() {
   <div class="lbox">${marca()}
     <div class="lsub">Primeiro acesso</div>
     <p class="mu center">${MODO === 'nuvem' ? 'A base da oficina está vazia.' : 'Nada cadastrado neste aparelho ainda.'} Ao começar, o sistema cria dois acessos:</p>
-    <div class="demo-box"><div><span>Gerência (controle total)</span><b>111111</b></div><div><span>Funcionário</span><b>222222</b></div></div>
+    <div class="demo-box"><div><span>Controle total</span><b>111111</b></div><div><span>Funcionário</span><b>222222</b></div></div>
     <p class="mu small center">Nomes e códigos podem ser trocados depois em Equipe e serviços.</p>
     <button class="btn y big w100" onclick="criarAcessos()">Começar a usar</button>
     <div class="lmsg" id="lmsg"></div>
     <div class="ou">ou</div>
+    ${MODO === 'local' ? `<input type="file" id="s_bk" accept=".json,application/json" hidden onchange="restaurar(this)"><button class="btn w100" onclick="$('#s_bk').click()">Restaurar um backup</button>` : ''}
     <button class="btn w100" onclick="carregarDemo()">Abrir a demonstração</button>
     <p class="mu small center">A demonstração já vem com equipe, estoque e duas semanas de movimento fictício, para treinar${MODO === 'nuvem' ? ', e fica só neste aparelho' : ''}.</p>
   </div><div class="faixa"></div></div>`;
@@ -466,6 +474,7 @@ function telaSetup() {
 function criarAcessos() {
   if (DB.users.length) return telaLogin();
   if (!DB.catalogo.length) DB.catalogo = catalogoPadrao();
+  if (!DB.produtos.length) DB.produtos = produtosPadrao();
   const g = novoUser('Gerência', 'adm', '111111'), f = novoUser('Funcionário', 'func', '222222');
   DB.users.push(g, f);
   log('sistema', 'Sistema iniciado', 'Acessos criados: Gerência e Funcionário', null, g);
@@ -485,7 +494,7 @@ function telaLogin(msg) {
     <div class="dots" id="dots">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="C" class="aux">Limpar</button><button data-k="0">0</button><button data-k="B" class="aux">Apagar</button></div>
     <div class="lmsg" id="lmsg">${esc(msg || '')}</div>
-    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Gerência</span><b>111111</b></div><div><span>Funcionário</span><b>222222</b></div></div>` : ''}
+    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Controle total</span><b>111111</b></div><div><span>ADM</span><b>333333</b></div><div><span>Funcionário</span><b>222222</b></div></div>` : ''}
     <div class="relogio" id="relogio"></div>
   </div><div class="faixa"></div></div>`;
   document.querySelectorAll('.pad button').forEach(b => b.onclick = () => tecla(b.dataset.k));
@@ -554,10 +563,11 @@ function tick() { if (ME) { if (!sessaoValida()) return expirar(); atualizaSessa
 
 /* ---------------- estrutura ---------------- */
 function menu() {
-  const m = [{ k: 'inicio', t: 'Início' }, { k: 'atender', t: 'Novo atendimento' }, { k: 'atendimentos', t: 'Atendimentos' }, { k: 'caixa', t: 'Caixa' }, { k: 'estoque', t: 'Estoque' },
-  { k: 'historico', t: isGer() ? 'Histórico geral' : 'Meu histórico' }];
-  if (isGer()) m.push({ k: 'relatorios', t: 'Relatórios', g: 'Gerência' }, { k: 'cadastros', t: 'Equipe e serviços' });
-  if (isAdm()) m.push({ k: 'auditoria', t: 'Auditoria', g: 'Controle total' }, { k: 'sistema', t: 'Sistema e backup' });
+  // funcionário: atendimento e caixa · ADM: vê tudo da operação · controle total: + histórico, log e sistema
+  const m = [{ k: 'inicio', t: 'Início' }, { k: 'atender', t: 'Novo atendimento' }, { k: 'atendimentos', t: 'Atendimentos' }, { k: 'caixa', t: 'Caixa' }];
+  if (isGer()) m.push({ k: 'estoque', t: 'Estoque' });
+  if (isGer()) m.push({ k: 'relatorios', t: 'Relatórios', g: 'ADM' }, { k: 'cadastros', t: 'Equipe e serviços' });
+  if (isAdm()) m.push({ k: 'historico', t: 'Histórico geral', g: 'Controle total' }, { k: 'auditoria', t: 'Log e auditoria' }, { k: 'sistema', t: 'Sistema e backup' });
   return m;
 }
 function render() {
@@ -567,7 +577,8 @@ function render() {
   if (!m.some(x => x.k === VIEW)) VIEW = 'inicio';
   const atual = m.find(x => x.k === VIEW);
   const bt = (k, t, ic, cta) => `<button class="${cta ? 'cta' : ''} ${VIEW === k ? 'on' : ''}" onclick="ir('${k}')">${cta ? `<span class="ic">${ic}</span><em>${t}</em>` : `${ic}<span>${t}</span>`}</button>`;
-  const outros = !['inicio', 'caixa', 'atender', 'estoque'].includes(VIEW);
+  const quarta = isGer() ? ['estoque', 'Estoque', IC.estoque] : ['atendimentos', 'Serviços', IC.lista];
+  const outros = !['inicio', 'caixa', 'atender', quarta[0]].includes(VIEW);
   $('#root').innerHTML = `<div class="app">
     <aside class="side"><div class="brand">${logo()}</div>
       <nav>${m.map(x => (x.g ? `<div class="ng">${x.g}</div>` : '') + `<a class="${x.k === VIEW ? 'on' : ''}" onclick="ir('${x.k}')">${x.t}</a>`).join('')}</nav>
@@ -577,7 +588,7 @@ function render() {
       <div class="ptitle">${atual.t}</div>
       <section id="view"></section>
     </main>
-    <nav class="bnav">${bt('inicio', 'Início', IC.casa)}${bt('caixa', 'Caixa', IC.caixa)}${bt('atender', 'Atender', IC.pneu, true)}${bt('estoque', 'Estoque', IC.estoque)}<button class="${outros ? 'on' : ''}" onclick="abrirMenu()">${IC.menu}<span>Menu</span></button></nav>
+    <nav class="bnav">${bt('inicio', 'Início', IC.casa)}${bt('caixa', 'Caixa', IC.caixa)}${bt('atender', 'Atender', IC.pneu, true)}${bt(...quarta)}<button class="${outros ? 'on' : ''}" onclick="abrirMenu()">${IC.menu}<span>Menu</span></button></nav>
   </div>`;
   $('#view').innerHTML = VIEWS[VIEW]();
   depois();
@@ -602,12 +613,43 @@ function depois() {
   }
 }
 function ir(k) { VIEW = k; render(); window.scrollTo(0, 0); }
+/* menu: o crachá de quem está usando + a ficha das áreas, com a situação de cada uma */
+function infoMenu(k) {
+  const hoje = dia0();
+  if (k === 'atender') return CART && CART.itens.length ? [`comanda com ${CART.itens.length} ${CART.itens.length > 1 ? 'itens' : 'item'}`, 'y'] : null;
+  if (k === 'atendimentos') { const n = DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok' && (isGer() || a.uid === ME.id)).length; return [n ? `${n} hoje` : 'nenhum hoje', '']; }
+  if (k === 'caixa') { const c = caixaAberto(); return c ? [`aberto · ${hr(c.ts)}`, 'g'] : ['fechado', 'r']; }
+  if (k === 'estoque') { const n = DB.produtos.filter(p => p.ativo && baixoEst(p)).length; return n ? [`${n} p/ repor`, 'r'] : ['em dia', 'g']; }
+  if (k === 'relatorios') return [R(sum(DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok'), 'total')) + ' hoje', ''];
+  if (k === 'cadastros') return [`${DB.users.filter(u => u.ativo).length} ativas`, ''];
+  if (k === 'auditoria') return [`${DB.log.filter(l => l.ts >= hoje).length} registros hoje`, ''];
+  if (k === 'sistema') return [MODO === 'nuvem' ? 'base na nuvem' : 'só neste aparelho', ''];
+  return null;
+}
 function abrirMenu() {
-  let grupo = '';
-  const itens = menu().map(x => { let h = ''; if (x.g && x.g !== grupo) { grupo = x.g; h += `<div class="menu-g">${x.g}</div>`; } return h + `<button class="${x.k === VIEW ? 'on' : ''}" onclick="fecharModal();ir('${x.k}')">${x.t}</button>`; }).join('');
+  MTOK++;
+  let grupo = null;
+  const itens = menu().map(x => {
+    const g = x.g || grupo || 'Oficina', i = infoMenu(x.k);
+    let h = g !== grupo ? `<div class="mn-g">${g}</div>` : '';
+    grupo = g;
+    return h + `<button class="${x.k === VIEW ? 'on' : ''}" onclick="fecharModal();ir('${x.k}')"><span>${x.t}</span>${i ? `<small class="${i[1]}">${esc(i[0])}</small>` : ''}</button>`;
+  }).join('');
   const s = sessaoAtual();
-  modal('Menu', `<div class="quem"><button class="avbtn" onclick="trocarFoto(ME.id)">${avatar(ME, 56)}</button><div><b>${esc(ME.nome)}</b><span class="mu">${FUNCOES[ME.role]}${s ? ' · sessão até ' + hr(s.exp) : ''}</span><button class="btn link" onclick="trocarFoto(ME.id)">${fotoOk(ME.foto) ? 'Trocar minha foto' : 'Colocar minha foto'}</button></div></div><div class="menu-m">${itens}</div>`,
-    [{ t: 'Sair do sistema', cls: 'r', fn: sair }, { t: 'Fechar' }]);
+  $('#modal').innerHTML = `<div class="bk mn-bk" onclick="if(event.target===this)fecharModal()"><div class="mn" role="dialog" aria-modal="true" aria-label="Menu">
+    <div class="faixa"></div>
+    <div class="mn-top">
+      <div class="cracha">
+        <button class="avbtn" onclick="trocarFoto(ME.id)" aria-label="Minha foto">${avatar(ME, 70, 'quad')}</button>
+        <div class="cr-t"><b>${esc(ME.nome)}</b><span>${FUNCOES[ME.role]}</span>
+          <em>${s ? 'na oficina até ' + hr(s.exp) : ''}</em>
+          <button onclick="trocarFoto(ME.id)">${fotoOk(ME.foto) ? 'trocar a foto' : 'colocar foto'}</button></div>
+      </div>
+      <button class="mn-x" onclick="fecharModal()" aria-label="Fechar o menu">Fechar</button>
+    </div>
+    <nav class="mn-l">${itens}</nav>
+    <div class="mn-f"><button class="mn-sair" onclick="fecharModal();sair()">Sair do sistema</button><span>desde 1999</span></div>
+  </div></div>`;
 }
 
 /* ---------------- fotos da equipe ----------------
@@ -673,7 +715,7 @@ VIEWS.inicio = () => {
   const c = caixaAberto(), hoje = dia0();
   const ats = DB.atendimentos.filter(a => a.ts >= hoje && (isGer() || a.uid === ME.id)).reverse();
   const ok = ats.filter(a => a.status === 'ok'), fat = sum(ok, 'total');
-  const baixo = DB.produtos.filter(p => p.ativo && p.qtd <= p.min).sort((a, b) => a.qtd - a.min - (b.qtd - b.min));
+  const baixo = DB.produtos.filter(p => p.ativo && baixoEst(p)).sort((a, b) => a.qtd - a.min - (b.qtd - b.min));
   const diasBk = DB.config.ultimoBackup ? Math.floor((Date.now() - DB.config.ultimoBackup) / 864e5) : null;
   return `
   ${isAdm() && !DB.demo && (diasBk === null || diasBk >= 7) ? `<div class="aviso"><span>${diasBk === null ? 'Nenhum backup feito ainda.' : `Último backup há ${diasBk} dias.`}</span><button class="btn sm y" onclick="backup()">Fazer backup</button></div>` : ''}
@@ -682,16 +724,16 @@ VIEWS.inicio = () => {
     <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : 'abra para atender'}</small></div>
     <div class="stat"><span>${isGer() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${isGer() ? 'toda a equipe' : 'atendimentos'}</small></div>
     ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>` : ''}
-    <div class="stat ${baixo.length ? 'warn' : ''}"><span>Estoque baixo</span><b>${baixo.length}</b><small>${baixo.length ? 'itens para repor' : 'tudo em ordem'}</small></div>
+    ${isGer() ? `<div class="stat ${baixo.length ? 'warn' : ''}"><span>Estoque baixo</span><b>${baixo.length}</b><small>${baixo.length ? 'itens para repor' : 'tudo em ordem'}</small></div>` : ''}
   </div>
   <div class="acts">
     <button class="btn y big" onclick="ir('atender')">Novo atendimento</button>
     <button class="btn lg" onclick="${c ? "ir('caixa')" : 'abrirCaixa()'}">${c ? 'Ver caixa' : 'Abrir caixa'}</button>
-    <button class="btn lg" onclick="ir('estoque')">Estoque</button>
+    ${isGer() ? `<button class="btn lg" onclick="ir('estoque')">Estoque</button>` : `<button class="btn lg" onclick="ir('atendimentos')">Atendimentos</button>`}
   </div>
   <div class="grid2">
     <div class="card"><h3>${isGer() ? 'Atendimentos de hoje' : 'Seus atendimentos de hoje'}</h3>${ats.length ? tabelaAtend(ats.slice(0, 10)) : vazio('Nenhum atendimento hoje ainda.')}</div>
-    <div class="card"><h3>Repor estoque</h3>${baixo.length ? `<ul class="lista">${baixo.slice(0, 10).map(p => `<li><span>${esc(p.nome)}</span><b class="neg">${p.qtd} ${esc(p.un)}</b><small>mín. ${p.min}</small></li>`).join('')}</ul>` : vazio('Nenhum item abaixo do mínimo.')}</div>
+    ${isGer() ? `<div class="card"><h3>Repor estoque</h3>${baixo.length ? `<ul class="lista">${baixo.slice(0, 10).map(p => `<li><span>${esc(p.nome)}</span><b class="neg">${p.qtd} ${esc(p.un)}</b><small>mín. ${p.min}</small></li>`).join('')}</ul>` : vazio('Nenhum item abaixo do mínimo.')}</div>` : ''}
   </div>`;
 };
 
@@ -709,8 +751,9 @@ VIEWS.atender = () => {
   <div class="atender">
     <div>
       <div class="card"><h3>Serviços</h3>
-        ${servs.length ? `<div class="tiles">${servs.map(s => `<button class="tile" onclick="addServ('${s.id}')"><span>${esc(s.nome)}</span><b>${R(s.preco)}</b></button>`).join('')}</div>` : vazio('Nenhum serviço cadastrado.')}
+        ${servs.length ? `<div class="tiles">${servs.map(s => `<button class="tile" onclick="addServ('${s.id}')"><span>${esc(s.nome)}</span><b>${s.preco ? R(s.preco) : 'a combinar'}</b></button>`).join('')}</div>` : vazio('Nenhum serviço cadastrado.')}
       </div>
+      ${pneuHTML()}
       <div class="card"><h3>Peças e produtos</h3>
         <label>Produto<select id="c_prod"><option value="">Escolha…</option>${prods.map(p => `<option value="${p.id}">${esc(p.nome)} · ${R(p.preco)} · tem ${p.qtd}</option>`).join('')}</select></label>
         <button class="btn w100" onclick="addProd()">Adicionar produto</button>
@@ -754,6 +797,27 @@ function comandaHTML() {
     ${CART.itens.length ? '<button class="btn link" onclick="limparCart()">Limpar comanda</button>' : ''}
   </div>`;
 }
+/* venda de pneu: são dezenas de preços (carro, moto, novo, usado, remold, riscado, cada medida),
+   então por enquanto escolhe o tipo e digita o preço na hora; tudo fica registrado no atendimento.
+   Se existir no estoque o item do mesmo tipo (ex.: "Pneu remold · carro"), a venda dá baixa nele. */
+const PNEU_V = ['Carro', 'Moto'], PNEU_C = ['Novo', 'Usado', 'Remold', 'Riscado'];
+function pneuHTML() {
+  const sg = (lista, atual, k) => `<div class="pseg">${lista.map(x => `<button class="${x === atual ? 'on' : ''}" onclick="CART.${k}='${x}';this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this))">${x}</button>`).join('')}</div>`;
+  return `<div class="card"><h3>Venda de pneu</h3>${sg(PNEU_V, CART.pv || 'Carro', 'pv')}${sg(PNEU_C, CART.pc || 'Novo', 'pc')}
+    <label>Medida / descrição<input id="pn_m" placeholder="Ex.: 175/70 R13 · 90/90-18 traseiro" autocomplete="off"></label>
+    <div class="row"><label>Quantidade<input id="pn_q" type="number" inputmode="numeric" min="1" step="1" value="1"></label><label>Preço de cada (R$)<input id="pn_p" inputmode="decimal" placeholder="0,00" autocomplete="off"></label></div>
+    <button class="btn y w100" onclick="addPneu()">Adicionar pneu</button></div>`;
+}
+function addPneu() {
+  const v = CART.pv || 'Carro', c = CART.pc || 'Novo', med = val('pn_m').slice(0, 60);
+  const q = Math.max(1, Math.round(num(val('pn_q')) || 1)), preco = r2(Math.max(0, num(val('pn_p'))));
+  if (!preco) { toast('Digite o preço do pneu.', 'err'); $('#pn_p').focus(); return; }
+  const prod = DB.produtos.find(p => p.ativo && p.cat === 'Pneu ' + c.toLowerCase() && p.cod === v);
+  const nome = `Pneu ${c.toLowerCase()} · ${v.toLowerCase()}${med ? ' · ' + med : ''}`;
+  CART.itens.push({ tipo: 'P', ref: prod ? prod.id : null, nome, qtd: q, preco, pneu: { veic: v, cond: c, medida: med } });
+  $('#pn_m').value = ''; $('#pn_q').value = 1; $('#pn_p').value = '';
+  vibra(); refazComanda(); toast('Adicionado: ' + nome);
+}
 function refazComanda() { if (!CART) return; const c = $('#comanda'); if (c) c.innerHTML = comandaHTML(); const f = $('#fbarw'); if (f) f.innerHTML = fbarHTML(); }
 function addServ(id) {
   const s = DB.catalogo.find(x => x.id === id); if (!s) return;
@@ -764,7 +828,7 @@ function addServ(id) {
 function addProd() {
   const id = val('c_prod'); if (!id) return toast('Escolha um produto.', 'err');
   const p = DB.produtos.find(x => x.id === id); if (!p) return;
-  const ja = CART.itens.find(i => i.tipo === 'P' && i.ref === id);
+  const ja = CART.itens.find(i => i.tipo === 'P' && i.ref === id && !i.pneu);
   if (ja) ja.qtd++; else CART.itens.push({ tipo: 'P', ref: id, nome: p.nome, qtd: 1, preco: p.preco, precoTab: p.preco });
   $('#c_prod').value = ''; vibra(); refazComanda(); toast('Adicionado: ' + p.nome);
 }
@@ -1040,7 +1104,7 @@ VIEWS.estoque = () => {
   if (f.tab === 'm') return tabs + movsEstoque(f);
   let l = DB.produtos.filter(p => f.inat ? !p.ativo : p.ativo);
   if (f.cat) l = l.filter(p => p.cat === f.cat);
-  if (f.baixo) l = l.filter(p => p.qtd <= p.min);
+  if (f.baixo) l = l.filter(baixoEst);
   if (f.q) { const q = f.q.toLowerCase(); l = l.filter(p => (p.nome + ' ' + p.cat + ' ' + (p.cod || '')).toLowerCase().includes(q)); }
   l.sort(byNome);
   const at = DB.produtos.filter(p => p.ativo);
@@ -1054,7 +1118,7 @@ VIEWS.estoque = () => {
   ${isGer() ? `<div class="resumo">${at.length} produtos · em estoque: ${R(vc)} a custo, ${R(vv)} a preço de venda</div>` : ''}
   ${l.length ? `<table class="tbl"><thead><tr><th>Produto</th><th>Categoria</th><th class="num">Qtd</th><th class="num">Mín.</th>${isGer() ? '<th class="num">Custo</th>' : ''}<th class="num">Preço</th><th></th></tr></thead><tbody>${l.map(p => `<tr>
     ${td('', `${esc(p.nome)}${p.cod ? ` <span class="mu small">${esc(p.cod)}</span>` : ''}`, 't1')}${td('Categoria', `<span class="mu">${esc(p.cat)}</span>`)}
-    ${td('Quantidade', `<span class="qt ${p.qtd <= p.min ? 'low' : ''}">${p.qtd} ${esc(p.un)}</span>`, 'num')}${td('Mínimo', p.min, 'num')}
+    ${td('Quantidade', `<span class="qt ${baixoEst(p) ? 'low' : ''}">${p.qtd} ${esc(p.un)}</span>`, 'num')}${td('Mínimo', p.min, 'num')}
     ${isGer() ? td('Custo', R(p.custo), 'num') : ''}${td('Preço', R(p.preco), 'num')}
     ${td('', `<button class="btn sm" onclick="movEst('${p.id}','E')">+ Entrada</button><button class="btn sm" onclick="movEst('${p.id}','S')">− Saída</button>${isGer() ? `<button class="btn sm" onclick="movEst('${p.id}','A')">Ajuste</button><button class="btn sm" onclick="formProd('${p.id}')">Editar</button>` : ''}`, 'acoes')}</tr>`).join('')}</tbody></table>`
       : vazio(DB.produtos.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado ainda.')}`;
@@ -1249,7 +1313,7 @@ VIEWS.cadastros = () => {
     const l = DB.catalogo.slice().sort((a, b) => (b.ativo - a.ativo) || byNome(a, b));
     return tabs + `<div class="barra"><span class="mu">Preços de tabela. Na hora do atendimento o valor pode ser ajustado, e fica registrado.</span><button class="btn y" onclick="formServ()">Novo serviço</button></div>
       <table class="tbl"><thead><tr><th>Serviço</th><th class="num">Preço</th><th>Situação</th><th></th></tr></thead><tbody>${l.map(s => `<tr class="${s.ativo ? '' : 'cx'}">
-      ${td('', esc(s.nome), 't1')}${td('Preço', R(s.preco), 'num')}${td('Situação', s.ativo ? '<span class="bd g">ativo</span>' : '<span class="bd">inativo</span>')}
+      ${td('', esc(s.nome), 't1')}${td('Preço', s.preco ? R(s.preco) : '<span class="bd y">definir preço</span>', 'num')}${td('Situação', s.ativo ? '<span class="bd g">ativo</span>' : '<span class="bd">inativo</span>')}
       ${td('', `<button class="btn sm" onclick="formServ('${s.id}')">Editar</button><button class="btn sm" onclick="toggleServ('${s.id}')">${s.ativo ? 'Desativar' : 'Ativar'}</button>`, 'acoes')}</tr>`).join('')}</tbody></table>`;
   }
   const l = DB.users.filter(u => isAdm() || u.role !== 'adm').sort((a, b) => (b.ativo - a.ativo) || byNome(a, b));
@@ -1274,7 +1338,7 @@ function formUser(id) {
         const nome = val('m_nome'), role = proprio ? u.role : val('m_role');
         if (nome.length < 2) { toast('Informe o nome.', 'err'); return false; }
         if (u) {
-          if (u.role === 'adm' && role !== 'adm' && !outroDonoAtivo(u)) { toast('Precisa existir pelo menos uma gerência com controle total ativa.', 'err'); return false; }
+          if (u.role === 'adm' && role !== 'adm' && !outroDonoAtivo(u)) { toast('Precisa existir pelo menos uma pessoa com controle total ativa.', 'err'); return false; }
           const antes = { nome: u.nome, role: u.role }; u.nome = nome; u.role = role;
           log('cadastro', 'Pessoa alterada', `${nome} · ${FUNCOES[role]}`, { id: u.id, antes, depois: { nome, role } });
         } else {
@@ -1299,7 +1363,7 @@ function novoCodigo(id) {
 }
 function toggleUser(id) {
   const u = userById(id); if (!u || !podeGerir(u) || u.id === ME.id) return;
-  if (u.ativo && u.role === 'adm' && !outroDonoAtivo(u)) return toast('Precisa existir pelo menos uma gerência com controle total ativa.', 'err');
+  if (u.ativo && u.role === 'adm' && !outroDonoAtivo(u)) return toast('Precisa existir pelo menos uma pessoa com controle total ativa.', 'err');
   confirma(`${u.ativo ? 'Desativar' : 'Reativar'} o acesso de <b>${esc(u.nome)}</b>?${u.ativo ? '<br><span class="mu">O histórico dessa pessoa continua guardado.</span>' : ''}`, () => {
     u.ativo = !u.ativo; log('cadastro', u.ativo ? 'Acesso reativado' : 'Acesso desativado', u.nome, { id: u.id }); save(); rv();
   }, u.ativo ? 'Desativar' : 'Reativar', u.ativo ? 'r' : 'y');
@@ -1422,13 +1486,13 @@ function restaurar(input) {
   rd.onload = () => {
     let novo; try { novo = JSON.parse(rd.result); } catch (e) { return toast('Arquivo inválido.', 'err'); }
     if (!novo || !Array.isArray(novo.users) || !Array.isArray(novo.log) || !novo.config) return toast('Esse arquivo não é um backup do sistema.', 'err');
-    confirma(`Restaurar <b>${esc(arq.name)}</b>?<br>Os dados atuais deste aparelho serão trocados pelos do arquivo. Antes disso, uma cópia dos atuais será baixada.`, () => {
-      baixar(`antes-de-restaurar-${isoD(Date.now())}.json`, JSON.stringify(DB), 'application/json');
-      const eu = { id: ME.id, nome: ME.nome };
+    confirma(`Restaurar <b>${esc(arq.name)}</b>?<br>${DB.users.length ? 'Os dados atuais deste aparelho serão trocados pelos do arquivo. Antes disso, uma cópia dos atuais será baixada.' : 'Os dados do arquivo passam a valer neste aparelho.'}`, () => {
+      if (DB.users.length) baixar(`antes-de-restaurar-${isoD(Date.now())}.json`, JSON.stringify(DB), 'application/json');
+      const eu = ME ? { id: ME.id, nome: ME.nome } : null;
       DB = novo; normaliza();
-      log('sistema', 'Backup restaurado', `Arquivo ${arq.name}`, null, eu);
+      log('sistema', 'Backup restaurado', `Arquivo ${arq.name}`, null, eu || 'Primeiro acesso');
       save();
-      ME = DB.users.find(u => u.id === eu.id && u.ativo) || null;
+      ME = eu && DB.users.find(u => u.id === eu.id && u.ativo) || null;
       if (!ME) { localStorage.removeItem(SKEY); telaLogin('Backup restaurado. Entre com seu código.'); }
       else { toast('Backup restaurado.'); render(); }
     }, 'Restaurar', 'r');
@@ -1447,28 +1511,31 @@ function zerarTudo() {
 function carregarDemo() {
   if (MODO === 'nuvem') { localStorage.setItem(MKEY, 'local'); MODO = 'local'; desligarNuvem(); if (AUTH_OFF) { AUTH_OFF(); AUTH_OFF = null; } }
   DB = novoDB(); DB.demo = true; ME = null;
+  const PRECO_DEMO = { 'Conserto de pneu': 35, 'Montagem': 25, 'Rodízio': 40, 'Rodízio sem montagem': 25, 'Rosca de roda': 30, 'Troca de óleo mineral': 40, 'Troca de óleo semissintético': 50, 'Troca de bico': 15, 'Troca de válvula': 15, 'Vulcanização': 80, 'Troca de pastilha (moto)': 35, 'Troca de relação (moto)': 60, 'Esticar corrente': 10, 'Engraxar corrente': 15, 'Socorro externo': 80 };
+  DB.catalogo.forEach(s => s.preco = PRECO_DEMO[s.nome] || 30);   // preços fictícios, só na demonstração
   const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
   const hoje = dia0(), H = 36e5, MIN = 6e4;
   FAKE_TS = hoje - 15 * 864e5 + 7 * H;
   const mk = (nome, role, cod) => { const u = novoUser(nome, role, cod); u.criadoPor = 'Demonstração'; DB.users.push(u); return u; };
-  const ger = mk('Paulinho Souza', 'adm', '111111'), joca = mk('Joca Lima', 'func', '222222'), biel = mk('Biel Santos', 'func', '333333');
+  const ger = mk('Paulinho Souza', 'adm', '111111'), joca = mk('Joca Lima', 'func', '222222'), biel = mk('Biel Santos', 'ger', '333333');
   log('sistema', 'Sistema iniciado', 'Demonstração com dados fictícios', null, ger);
   const P = (nome, cat, cod, qtd, min, custo, preco) => { const p = { id: uid(), nome, cat, cod, un: 'un', qtd, min, custo, preco, ativo: true, criadoEm: agora() }; DB.produtos.push(p); DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: nome, tipo: 'Entrada', qtd, saldo: qtd, obs: 'Estoque inicial' }); log('estoque', 'Produto cadastrado', `${nome} · ${qtd} un`, null, ger); return p; };
   const prods = [
-    P('Pneu 175/70 R13', 'Pneu novo', 'Aro 13', 12, 4, 210, 289), P('Pneu 185/65 R15', 'Pneu novo', 'Aro 15', 9, 4, 290, 389),
-    P('Pneu remold 175/70 R14', 'Pneu usado / remold', 'Aro 14', 6, 2, 120, 179), P('Pneu moto 90/90-18', 'Pneu novo', 'Traseiro', 5, 2, 150, 219),
-    P('Câmara de ar 90/90-18', 'Câmara de ar', 'Moto', 8, 3, 28, 55), P('Câmara de ar aro 26', 'Câmara de ar', 'Bicicleta', 10, 4, 14, 30),
-    P('Válvula TR13', 'Válvula / bico', '', 40, 15, 2.5, 10), P('Bico de moto', 'Válvula / bico', '', 15, 6, 3, 12),
-    P('Chumbo adesivo 5 g', 'Chumbo de balanceamento', 'cartela', 14, 10, 6, 12), P('Manchão R-12', 'Remendo / manchão', '', 9, 6, 4.5, 15)
+    P('Pneu novo 175/70 R13 · carro', 'Pneu novo', 'Aro 13', 12, 4, 210, 289), P('Pneu novo 185/65 R15 · carro', 'Pneu novo', 'Aro 15', 9, 4, 290, 389),
+    P('Pneu usado 175/70 R14 · carro', 'Pneu usado', 'Aro 14', 6, 2, 90, 150), P('Pneu novo 90/90-18 · moto', 'Pneu novo', 'Traseiro', 5, 2, 150, 219),
+    P('Câmara de ar 90/90-18 · moto', 'Câmara de ar', 'Moto', 8, 3, 28, 55), P('Pneu riscado 175/65 R14 · carro', 'Pneu riscado', 'Aro 14', 4, 1, 140, 210),
+    P('Válvula TR13', 'Válvula / bico', '', 40, 15, 2.5, 10), P('Parafuso de roda · carro', 'Parafuso de roda', 'Carro', 30, 10, 3, 9),
+    P('Pneu usado 80/100-18 · moto', 'Pneu usado', 'Dianteiro', 3, 1, 60, 110), P('Manchão R-12', 'Remendo / manchão', '', 9, 6, 4.5, 15)
   ];
   const S = nome => DB.catalogo.find(s => s.nome.startsWith(nome));
   const clientes = ['Carlos', 'Fernanda', 'Seu Jorge', 'Ana Paula', 'Marcos', 'Dona Cida', 'Rafael', 'Juliana', 'Tião', 'Patrícia', 'Edu', 'Luana', ''];
   const veic = [['Gol', 'GHT2B19'], ['Onix', 'RKD4F22'], ['CG 160', 'QPL7A31'], ['Strada', 'FJU9C08'], ['HB20', 'PXA1E55'], ['Biz 125', 'MNO3D47'], ['Uno', 'HDS6G12'], ['Saveiro', 'EUT8H90'], ['Bicicleta', '']];
   const combos = [
-    () => [[S('Conserto'), 1]], () => [[S('Conserto'), 1]], () => [[S('Conserto'), 2]], () => [[S('Balanceamento'), 4]],
-    () => [[S('Montagem'), 2], [S('Balanceamento'), 2], [prods[0], 2], [prods[6], 2]], () => [[S('Troca de câmara'), 1], [prods[4], 1]],
-    () => [[S('Troca de câmara'), 1], [prods[5], 1]], () => [[S('Rodízio'), 1]], () => [[S('Vulcanização'), 1]], () => [[S('Troca de válvula'), 1], [prods[6], 1]],
-    () => [[S('Montagem'), 1], [prods[3], 1], [prods[7], 1]], () => [[S('Socorro'), 1], [S('Conserto'), 1]], () => [[S('Calibragem'), 1]]
+    () => [[S('Conserto'), 1]], () => [[S('Conserto'), 1]], () => [[S('Conserto'), 2]], () => [[S('Troca de óleo mineral'), 1]],
+    () => [[S('Montagem'), 2], [prods[0], 2], [prods[6], 2]], () => [[S('Montagem'), 1], [prods[4], 1]],
+    () => [[S('Esticar'), 1], [S('Engraxar'), 1]], () => [[S('Rodízio'), 1]], () => [[S('Vulcanização'), 1]], () => [[S('Troca de válvula'), 1], [prods[6], 1]],
+    () => [[S('Montagem'), 1], [prods[3], 1]], () => [[S('Socorro'), 1], [S('Conserto'), 1]], () => [[S('Rosca'), 1], [prods[7], 2]],
+    () => [[S('Troca de relação'), 1]], () => [[S('Troca de óleo semi'), 1]], () => [[S('Troca de pastilha'), 1]]
   ];
   const formas = ['Dinheiro', 'Dinheiro', 'PIX', 'PIX', 'PIX', 'Débito', 'Crédito'];
   let cancelado = false;
