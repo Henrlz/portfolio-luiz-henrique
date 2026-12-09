@@ -469,6 +469,7 @@ function telaSetup() {
     ${MODO === 'local' ? `<input type="file" id="s_bk" accept=".json,application/json" hidden onchange="restaurar(this)"><button class="btn w100" onclick="$('#s_bk').click()">Restaurar um backup</button>` : ''}
     <button class="btn w100" onclick="carregarDemo()">Abrir a demonstração</button>
     <p class="mu small center">A demonstração já vem com equipe, estoque e duas semanas de movimento fictício, para treinar${MODO === 'nuvem' ? ', e fica só neste aparelho' : ''}.</p>
+    <a class="guia-link" href="guia.html">Como usar · passo a passo</a>
   </div><div class="faixa"></div></div>`;
 }
 function criarAcessos() {
@@ -493,8 +494,8 @@ function telaLogin(msg) {
     <div class="lsub">Digite seu código</div>
     <div class="dots" id="dots">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="C" class="aux">Limpar</button><button data-k="0">0</button><button data-k="B" class="aux">Apagar</button></div>
-    <div class="lmsg" id="lmsg">${esc(msg || '')}</div>
-    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Controle total</span><b>111111</b></div><div><span>ADM</span><b>333333</b></div><div><span>Funcionário</span><b>222222</b></div></div>` : ''}
+    <div class="lmsg ${/^(Demonstração pronta|Pronto!|Backup restaurado|Prévia pronta)/.test(msg || '') ? 'info' : ''}" id="lmsg">${esc(msg || '')}</div>
+    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Controle total</span><b>111111</b></div><div><span>ADM</span><b>333333</b></div><div><span>Funcionário</span><b>222222</b></div></div><a class="guia-link" href="guia.html">Como usar · passo a passo</a>` : ''}
     <div class="relogio" id="relogio"></div>
   </div><div class="faixa"></div></div>`;
   document.querySelectorAll('.pad button').forEach(b => b.onclick = () => tecla(b.dataset.k));
@@ -1612,7 +1613,50 @@ window.addEventListener('online', rede);
 window.addEventListener('offline', rede);
 setInterval(tick, 30000);
 
+
+/* ---------------- prévia da oficina ----------------
+   A base de teste vai cifrada no site (previa.json). A chave não está no site:
+   só no link enviado a quem vai testar (…/#previa=CHAVE). Sem o link, o arquivo é ilegível. */
+let PREVIA = null;
+const b64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+async function abrirPrevia(chave) {
+  const r = await fetch('previa.json?v=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('sem arquivo');
+  const p = await r.json();
+  const k = await crypto.subtle.importKey('raw', b64u(chave), 'AES-GCM', false, ['decrypt']);
+  const novo = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64u(p.iv) }, k, b64u(p.ct))));
+  if (!novo || !Array.isArray(novo.users) || !novo.config) throw new Error('formato');
+  return novo;
+}
+function carregarPrevia(chave) {
+  history.replaceState(null, '', location.pathname + location.search);   // a chave sai da barra de endereço
+  telaAviso('Abrindo a prévia da oficina…');
+  abrirPrevia(chave).then(novo => {
+    PREVIA = novo;
+    $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${marca()}
+      <div class="lsub">Prévia da oficina</div>
+      <p class="center">Este celular vai usar a equipe cadastrada para teste${novo.users.length ? ` (${novo.users.length} pessoas)` : ''}. Cada um entra com os 6 primeiros números do próprio CPF.</p>
+      <p class="mu small center">Os dados ficam só neste aparelho. Se havia uma demonstração aberta, ela é trocada pela prévia.</p>
+      <button class="btn y big w100" onclick="aplicarPrevia()">Carregar a prévia</button>
+      <button class="btn w100" onclick="location.reload()">Agora não</button></div><div class="faixa"></div></div>`;
+  }, () => {
+    $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${marca()}
+      <div class="lsub">Prévia indisponível</div><p class="center">Esse link de prévia não abriu. Confira se ele veio inteiro ou peça um novo.</p>
+      <button class="btn y big w100" onclick="location.reload()">Continuar</button></div><div class="faixa"></div></div>`;
+  });
+}
+function aplicarPrevia() {
+  if (!PREVIA) return;
+  if (NUVEM_OK) localStorage.setItem(MKEY, 'local');
+  MODO = 'local';
+  [SKEY, LKEY].forEach(k => localStorage.removeItem(k));
+  DB = PREVIA; PREVIA = null; ME = null; normaliza();
+  log('sistema', 'Prévia carregada', 'Base de teste aberta pelo link da prévia', null, 'Prévia');
+  save();
+  telaLogin('Prévia pronta. Entre com os 6 primeiros números do seu CPF.');
+}
 (function boot() {
+  if (/^#previa=[A-Za-z0-9_-]{16,}$/.test(location.hash)) return carregarPrevia(location.hash.slice(8));
   if (MODO === 'nuvem') return bootNuvem();
   load();
   limpeza();

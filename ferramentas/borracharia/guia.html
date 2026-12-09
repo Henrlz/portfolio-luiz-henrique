@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Como testar · Paulinho Borracharia</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0b">
+<link rel="icon" href="icones/app-192.png" type="image/png">
+<style>
+:root{--y:#FFC20E;--r:#E3170A;--tx:#ececec;--mu:#9a9a9a;--cond:"Bahnschrift","Roboto Condensed","Arial Narrow",Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#121212;color:var(--tx);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.faixa{height:10px;background:repeating-linear-gradient(-45deg,var(--y) 0 14px,#111 14px 28px)}
+main{max-width:560px;margin:0 auto;padding:20px 18px 60px}
+.topo{text-align:center;padding:10px 0 6px}
+.topo img{width:min(300px,86%);height:auto;mix-blend-mode:lighten}
+h1{font-family:var(--cond);font-size:28px;line-height:1.1;text-transform:uppercase;letter-spacing:.02em;margin:14px 0 8px}
+h1 span{color:var(--y)}
+.lead{color:#cfcfcf}
+.abrir{display:block;margin:18px 0 6px;background:var(--y);color:#111;text-align:center;text-decoration:none;font-family:var(--cond);font-weight:700;font-size:19px;letter-spacing:.06em;text-transform:uppercase;padding:15px;border-radius:8px}
+.mu{color:var(--mu);font-size:14px}
+h2{display:flex;align-items:center;gap:10px;margin:38px 0 6px;font-family:var(--cond);font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--y)}
+h2::after{content:"";flex:1;border-top:1px dashed #3a3a3a}
+.passo{padding:18px 0 8px;border-bottom:1px dashed #2a2a2a}
+.passo:last-of-type{border-bottom:0}
+.passo h3{display:flex;align-items:baseline;gap:10px;font-family:var(--cond);font-size:21px;line-height:1.15;text-transform:uppercase;letter-spacing:.02em;color:#fff;margin-bottom:6px}
+.passo h3 b{flex:none;background:var(--y);color:#111;font-size:15px;padding:2px 7px 1px;border-radius:3px}
+.passo p{margin:6px 0}
+.passo ul{margin:6px 0 6px 20px}
+.passo li{margin:3px 0}
+.tela{display:block;width:min(290px,80%);height:auto;margin:14px auto 10px;border-radius:22px;border:6px solid #262626;box-shadow:0 0 0 1px #3a3a3a,0 14px 30px rgba(0,0,0,.5);background:#0d0d0d}
+.codigos{margin:10px 0;border:1px dashed #5a4a10;background:#1d1803;border-radius:8px;padding:6px 14px}
+.codigos div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #3a3110}
+.codigos div:last-child{border-bottom:0}
+.codigos b{font-family:Consolas,monospace;font-size:18px;letter-spacing:.12em;color:#fff}
+.codigos span{color:var(--y)}
+.dica{background:#1b1b1b;border-left:3px solid var(--y);padding:10px 12px;border-radius:0 6px 6px 0;font-size:14.5px;margin:10px 0}
+.dica b{color:#fff}
+.fim{margin-top:40px;background:var(--y);color:#111;border-radius:10px;padding:18px}
+.fim h3{font-family:var(--cond);text-transform:uppercase;font-size:20px;margin-bottom:6px}
+.fim ul{margin:6px 0 4px 20px}
+.fim li{margin:4px 0}
+footer{text-align:center;color:#555;font-size:12.5px;margin-top:30px}
+</style>
+</head>
+<body>
+<div class="faixa"></div>
+<main>
+  <div class="topo"><img src="icones/logo.webp" alt="Paulinho Borracharia" width="760" height="506"></div>
+  <h1>Como testar o sistema <span>pelo celular</span></h1>
+  <p class="lead">Leva uns 10 minutos. A demonstração vem com equipe, estoque e movimento inventados, e fica só no seu celular. Pode mexer à vontade: nada do que você fizer vai para outro lugar.</p>
+  <a class="abrir" href="index.html">Abrir o sistema</a>
+  <p class="mu">Os preços que aparecem nas imagens são de exemplo. Os preços de verdade a gerência define depois, no próprio sistema.</p>
+
+  <h2>Começando</h2>
+
+  <section class="passo">
+    <h3><b>1</b> Deixe o sistema na tela do celular</h3>
+    <p>Fica com cara de aplicativo e abre direto, sem procurar o link.</p>
+    <div class="dica"><b>Android (Chrome):</b> toque nos três pontinhos ⋮ e depois em <b>Adicionar à tela inicial</b>.<br><b>iPhone (Safari):</b> toque no botão de compartilhar e depois em <b>Adicionar à Tela de Início</b>.</div>
+  </section>
+
+  <section class="passo">
+    <h3><b>2</b> Toque em "Abrir a demonstração"</h3>
+    <p>Na primeira vez aparece esta tela. Para testar, use a demonstração.</p>
+    <img class="tela" src="guia/g01.webp" alt="Primeira tela do sistema" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>3</b> Entre com um código</h3>
+    <p>Cada pessoa da oficina tem um código de 6 números. Na demonstração são estes:</p>
+    <div class="codigos">
+      <div><span>Funcionário</span><b>222222</b></div>
+      <div><span>ADM</span><b>333333</b></div>
+      <div><span>Controle total</span><b>111111</b></div>
+    </div>
+    <p>Comece pelo <b>funcionário</b>, que é como os meninos vão usar no dia a dia. Errou 5 vezes seguidas, o teclado trava por 1 minuto.</p>
+    <img class="tela" src="guia/g02.webp" alt="Tela do código de acesso" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>4</b> Bom dia com a foto de quem entrou</h3>
+    <p>Depois do código, aparece o bom dia (ou boa tarde) com a foto da pessoa. Cada um coloca a própria foto pelo Menu. Quem entrou fica conectado por 3 horas.</p>
+    <img class="tela" src="guia/g03.webp" alt="Tela de bom dia com a foto" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>5</b> A tela inicial</h3>
+    <p>Mostra se o caixa está aberto e quantos atendimentos a pessoa fez hoje. A barra de baixo leva para o Caixa, para o <b>Atender</b> (o botão amarelo do meio) e para os Serviços.</p>
+    <img class="tela" src="guia/g04.webp" alt="Tela inicial do funcionário" width="660" height="1428" loading="lazy">
+  </section>
+
+  <h2>Atendendo um cliente</h2>
+
+  <section class="passo">
+    <h3><b>6</b> Toque nos serviços</h3>
+    <p>Toque no botão amarelo <b>Atender</b>. Cada toque num serviço coloca ele na comanda; tocou duas vezes, ficam dois.</p>
+    <img class="tela" src="guia/g05.webp" alt="Lista de serviços" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>7</b> Venda de pneu</h3>
+    <p>Logo abaixo dos serviços:</p>
+    <ul><li>escolha <b>Carro</b> ou <b>Moto</b>;</li><li>escolha <b>Novo, Usado, Remold</b> ou <b>Riscado</b>;</li><li>escreva a medida (ex.: 175/70 R13);</li><li>coloque a quantidade e o <b>preço de cada</b>, e toque em <b>Adicionar pneu</b>.</li></ul>
+    <p>Por enquanto o preço do pneu é digitado na hora. Mais para frente dá para cadastrar o preço de cada medida.</p>
+    <img class="tela" src="guia/g06.webp" alt="Venda de pneu" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>8</b> Confira a comanda e finalize</h3>
+    <p>Desça até a comanda. Dá para mudar a quantidade, ajustar o preço, dar desconto e escolher <b>Dinheiro, PIX, Débito ou Crédito</b>. Toque em <b>Finalizar</b>.</p>
+    <p>Se o preço for mudado, fica registrado o preço da tabela e o que foi cobrado.</p>
+    <img class="tela" src="guia/g07.webp" alt="Comanda com um pneu" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>9</b> Pronto: lançado no caixa</h3>
+    <p>O valor entra no caixa e as peças saem do estoque. Dá para mandar o comprovante pro cliente pelo <b>WhatsApp</b> (com endereço e telefone da oficina) ou imprimir.</p>
+    <img class="tela" src="guia/g08.webp" alt="Atendimento registrado" width="660" height="1428" loading="lazy">
+  </section>
+
+  <h2>Caixa</h2>
+
+  <section class="passo">
+    <h3><b>10</b> Abrir, lançar e fechar o caixa</h3>
+    <p>No começo do dia alguém abre o caixa com o troco. Durante o dia dá para lançar entradas e saídas (lanche, compra de material, vale).</p>
+    <p>No fim do dia, <b>Fechar caixa</b>: a pessoa conta o dinheiro da gaveta e digita. Ela <b>não vê</b> quanto deveria ter. A diferença aparece só para o ADM.</p>
+    <img class="tela" src="guia/g09.webp" alt="Fechamento do caixa" width="660" height="1428" loading="lazy">
+  </section>
+
+  <h2>Menu e níveis de acesso</h2>
+
+  <section class="passo">
+    <h3><b>11</b> O menu do funcionário</h3>
+    <p>Toque em <b>Menu</b> (ou na foto lá em cima). Aparece o crachá de quem está usando, onde também se troca a foto. O funcionário só lança atendimentos e mexe no caixa.</p>
+    <img class="tela" src="guia/g10.webp" alt="Menu do funcionário" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>12</b> Agora entre como ADM (333333)</h3>
+    <p>Toque em <b>Sair</b> e entre com <b>333333</b>. O ADM vê os atendimentos de todo mundo, o estoque, os relatórios e cuida da equipe e dos preços.</p>
+    <img class="tela" src="guia/g11.webp" alt="Menu do ADM" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>13</b> Preços dos serviços</h3>
+    <p>Em <b>Equipe e serviços › Serviços e preços</b> o ADM define o preço de cada serviço, cadastra serviço novo e desativa o que não usa. Na mesma tela, na aba <b>Equipe</b>, cadastra funcionário e gera código novo para quem esqueceu.</p>
+    <img class="tela" src="guia/g12.webp" alt="Serviços e preços" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>14</b> Relatórios</h3>
+    <p>Quanto entrou no período, por forma de pagamento, por funcionário, os serviços que mais saem e a margem nas peças.</p>
+    <img class="tela" src="guia/g13.webp" alt="Relatórios" width="660" height="1428" loading="lazy">
+  </section>
+
+  <section class="passo">
+    <h3><b>15</b> Estoque</h3>
+    <p>Entrada de mercadoria, saída, ajuste de contagem e aviso quando um item fica abaixo do mínimo. Os itens em vermelho estão pedindo reposição.</p>
+    <img class="tela" src="guia/g14.webp" alt="Estoque" width="660" height="1428" loading="lazy">
+  </section>
+
+  <h2>Com a equipe de verdade</h2>
+
+  <section class="passo">
+    <h3><b>16</b> Entrar com o seu código (CPF)</h3>
+    <p>Para ver a prévia com o pessoal da oficina, você recebe pelo WhatsApp um <b>link da prévia</b>. É um link só seu: não repasse.</p>
+    <ul>
+      <li>Toque no link. Abre a tela <b>Prévia da oficina</b>.</li>
+      <li>Toque em <b>Carregar a prévia</b>.</li>
+      <li>Entre com os <b>6 primeiros números do seu CPF</b>.</li>
+    </ul>
+    <img class="tela" src="guia/g15.webp" alt="Tela da prévia da oficina" width="660" height="1428" loading="lazy">
+    <div class="dica">Na prévia os serviços começam <b>sem preço</b> ("a combinar"). Entrando como ADM, defina cada um em <b>Equipe e serviços › Serviços e preços</b>.</div>
+    <p class="mu">O código fica guardado embaralhado: ninguém consegue ver o CPF de ninguém, nem a gerência. Se havia uma demonstração aberta no celular, ela é trocada pela prévia.</p>
+  </section>
+
+  <div class="fim">
+    <h3>O que testar e como mandar o retorno</h3>
+    <ul>
+      <li>Simule um dia: abra o caixa, faça 3 ou 4 atendimentos (pelo menos um com pneu), lance uma saída e feche o caixa.</li>
+      <li>Repare se falta serviço, se os nomes estão do jeito que vocês falam e se os tipos de pneu bastam.</li>
+      <li>Travou ou ficou estranho? Tire um print e mande no WhatsApp dizendo o que tentou fazer e o que esperava que acontecesse.</li>
+    </ul>
+    <p style="margin-top:8px;font-size:14.5px">Para começar a demonstração do zero: entre com 111111, vá em <b>Menu › Sistema e backup</b> e toque em <b>Apagar a demonstração e começar do zero</b>.</p>
+  </div>
+
+  <footer>Paulinho Borracharia · Av. Saul Elkind, 400 · Londrina - PR</footer>
+</main>
+<div class="faixa"></div>
+</body>
+</html>

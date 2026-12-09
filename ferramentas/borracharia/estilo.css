@@ -40,6 +40,8 @@ a{color:var(--y)}
 .pad button:active{background:var(--y);color:#111}
 .pad .aux{font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
 .lmsg{min-height:22px;color:#ff7a6e;text-align:center;font-size:14px}
+.lmsg.info{color:var(--y)}
+.guia-link{color:var(--y);font-size:14px;font-weight:600;text-underline-offset:3px;padding:6px}
 .relogio{color:var(--mu);font-size:13px;text-align:center}
 .demo-box{width:100%;border:1px dashed #5b4a00;background:#1d1800;color:#ffd75e;border-radius:8px;padding:10px 12px;font-size:13px}
 .demo-box b{font-family:Consolas,monospace;letter-spacing:.08em;color:#fff}
