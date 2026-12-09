@@ -14,7 +14,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Borracharia">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="stylesheet" href="estilo.css?v=20261209-3">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<!-- cache desligado por enquanto: cada abertura busca os arquivos de novo.
+     Para religar, volte às tags fixas com ?v=versão. -->
+<script>window.PB_V = Date.now(); document.write('<link rel="stylesheet" href="estilo.css?v=' + PB_V + '">');</script>
 </head>
 <body>
 <div id="root"></div>
@@ -22,7 +27,6 @@
 <div id="toast"></div>
 <div id="print"></div>
 <noscript><p style="padding:40px;color:#fff">Ative o JavaScript do navegador para usar o sistema.</p></noscript>
-<script src="firebase-config.js?v=20261209-3"></script>
-<script src="app.js?v=20261209-3"></script>
+<script>document.write('<script src="firebase-config.js?v=' + PB_V + '"><\/script><script src="app.js?v=' + PB_V + '"><\/script>');</script>
 </body>
 </html>
