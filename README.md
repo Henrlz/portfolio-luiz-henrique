@@ -21,13 +21,13 @@ Site estático (HTML, CSS e JavaScript puro), sem build, publicado no GitHub Pag
 | Toque Gourmet Especial | Freelance | HTML, CSS, JS, Firebase Auth, Firestore, Vercel Functions, Supabase Storage |
 | Emissão de Contas a Receber | Profissional (demo, dados fictícios) | React, TypeScript, Vite, TanStack Query, Supabase |
 | Prato Certo | Pessoal | HTML, CSS, JS, Open Food Facts API, Tesseract.js (OCR), LocalStorage, cookies |
-| Paulinho Borracharia | Pessoal | HTML, CSS, JS, PWA, LocalStorage, log com hash encadeado |
+| Paulinho Borracharia | Pessoal | HTML, CSS, JS, PWA, Firebase (Auth + Firestore), log com hash encadeado |
 | FiscalView, Cedro Decor, Consultório, Nosso Sim, Traço, Qual bico?, Margem, Taquígrafo | Pessoais | Ver `ferramentas/` |
 | Aprovação de Tarefas no Planner, Automação de Estoque no Omie | Power Automate | Power Automate, Omie |
 
 Os projetos pessoais publicados ficam em `ferramentas/<nome>/` e abrem direto pelo portfólio.
 Alguns são aplicações React já compiladas (só o resultado, sem o código-fonte).
-O Paulinho Borracharia (caixa, serviços e estoque, feito para o celular) guarda os dados no `localStorage` do aparelho: cada celular tem a sua própria base. A tela de primeiro acesso tem uma demonstração com dados fictícios (códigos 111111, 222222 e 333333).
+O Paulinho Borracharia (caixa, serviços e estoque, feito para o celular) usa uma base compartilhada no Firebase: todos os celulares ativados com a conta da loja veem os mesmos dados. A configuração fica em `ferramentas/borracharia/firebase-config.js` e o passo a passo em `ferramentas/borracharia/FIREBASE.md`. Sem configuração, roda só no aparelho (`localStorage`). No primeiro acesso são criados os códigos 111111 (Gerência) e 222222 (Funcionário), e a demonstração com dados fictícios usa os mesmos códigos.
 O Prato Certo (contador de calorias e nutrientes) tem conta local com questionário guiado e filtro de alimentos pelo perfil de saúde; o botão "Continuar com Google" é só ilustrativo. Ele lê a foto da tabela nutricional por OCR no próprio navegador e usa valores aproximados para itens de redes de fast food: o app avisa isso.
 O painel do Cedro Decor é uma demonstração: o login é simbólico e os dados ficam no `localStorage`.
 

@@ -1,11 +1,15 @@
 'use strict';
 /* =============================================================
    Paulinho Borracharia — controle de caixa, serviços e estoque
-   Os dados ficam no navegador do aparelho (localStorage).
+   Dois modos:
+   - nuvem: com o firebase-config.js preenchido, todos os celulares
+     ativados usam a mesma base no Firestore;
+   - local: sem configuração (ou na demonstração), os dados ficam
+     só no navegador do aparelho (localStorage).
    ============================================================= */
 
-const KEY = 'pb_dados_v1', SKEY = 'pb_sessao_v1', LKEY = 'pb_trava_v1';
-const FUNCOES = { func: 'Funcionário', ger: 'Gerência', adm: 'Dono' };
+const KEY = 'pb_dados_v1', SKEY = 'pb_sessao_v1', LKEY = 'pb_trava_v1', MKEY = 'pb_modo';
+const FUNCOES = { func: 'Funcionário', ger: 'Gerência', adm: 'Gerência (total)' };
 const FORMAS = ['Dinheiro', 'PIX', 'Débito', 'Crédito'];
 const CATEGORIAS = ['Pneu novo', 'Pneu usado / remold', 'Câmara de ar', 'Válvula / bico', 'Remendo / manchão', 'Chumbo de balanceamento', 'Ferramenta / insumo', 'Outros'];
 const UNIDADES = ['un', 'par', 'jogo', 'cx', 'kg', 'm'];
@@ -13,7 +17,7 @@ const CAT_ENT = ['Venda avulsa', 'Recebimento', 'Reforço de troco', 'Outros'];
 const CAT_SAI = ['Sangria', 'Despesa', 'Compra de material', 'Vale funcionário', 'Pagamento fornecedor', 'Outros'];
 const MOT_SAIDA = ['Uso em serviço', 'Perda / defeito', 'Devolução ao fornecedor', 'Uso interno', 'Outros'];
 const MOD_NOME = { acesso: 'Acesso', atendimento: 'Atendimento', caixa: 'Caixa', estoque: 'Estoque', cadastro: 'Cadastros', sistema: 'Sistema' };
-const MOD_DONO = ['acesso', 'sistema'];   // só o dono vê
+const MOD_DONO = ['acesso', 'sistema'];   // só o controle total vê
 
 let DB = null, ME = null, VIEW = 'inicio', PIN = '', CART = null, MTOK = 0, FAKE_TS = null, AUD = [];
 const F = {}, VIEWS = {};
@@ -45,6 +49,7 @@ const byNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
 const sum = (l, f) => l.reduce((s, x) => s + (+x[f] || 0), 0);
 const opts = (l, sel) => l.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
 const vazio = t => `<p class="vazio">${t}</p>`;
+const carregando = () => `<div class="card"><p class="vazio">Buscando esse período na base…</p></div>`;
 const td = (l, v, c) => `<td data-l="${l}"${c ? ` class="${c}"` : ''}>${v}</td>`;
 const isGer = () => !!ME && (ME.role === 'ger' || ME.role === 'adm');
 const isAdm = () => !!ME && ME.role === 'adm';
@@ -53,7 +58,15 @@ const vibra = () => { try { navigator.vibrate && navigator.vibrate(12); } catch 
 function greet() { const h = new Date().getHours(); return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 function dataExtenso() { const s = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-/* hash simples (cyrb53) — usado para guardar o código sem texto puro e para encadear o log */
+/* JSON com as chaves em ordem: o Firestore não garante a ordem dos campos */
+function estavel(v) {
+  if (v === undefined) return 'null';
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(estavel).join(',') + ']';
+  return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + estavel(v[k])).join(',') + '}';
+}
+
+/* hash simples (cyrb53): guarda o código sem texto puro e encadeia o log */
 function cyrb53(str, seed = 0) {
   let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
   for (let i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
@@ -72,29 +85,34 @@ const IC = {
   estoque: svg('<path d="M3 7.5l9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>'),
   menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>')
 };
-function pneu(s = 64) {
+function pneu(s = 64, cls = '') {
   const furos = [0, 72, 144, 216, 288].map(a => `<circle cx="${(50 + 13 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(50 + 13 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="3.2" fill="#151515"/>`).join('');
-  return `<svg class="pneu" width="${s}" height="${s}" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="#0a0a0a"/><circle cx="50" cy="50" r="42" fill="none" stroke="#2e2e2e" stroke-width="9" stroke-dasharray="6 4.2"/><circle cx="50" cy="50" r="33" fill="#161616"/><circle cx="50" cy="50" r="25" fill="#FFC20E"/><circle cx="50" cy="50" r="25" fill="none" stroke="#c99700" stroke-width="2"/>${furos}<circle cx="50" cy="50" r="6" fill="#151515"/><circle cx="50" cy="50" r="2" fill="#E3170A"/></svg>`;
+  return `<svg class="pneu ${cls}" width="${s}" height="${s}" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="#0a0a0a"/><circle cx="50" cy="50" r="42" fill="none" stroke="#2e2e2e" stroke-width="9" stroke-dasharray="6 4.2"/><circle cx="50" cy="50" r="33" fill="#161616"/><circle cx="50" cy="50" r="25" fill="#FFC20E"/><circle cx="50" cy="50" r="25" fill="none" stroke="#c99700" stroke-width="2"/>${furos}<circle cx="50" cy="50" r="6" fill="#151515"/><circle cx="50" cy="50" r="2" fill="#E3170A"/></svg>`;
 }
 const logo = (c = '') => `<div class="logo ${c}"><span class="a">Paulinho</span><span class="b">Borracharia</span></div>`;
 
 /* ---------------- dados ---------------- */
+const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: '', rodape: 'Obrigado pela preferência! Volte sempre.', ultimoBackup: 0 });
+const catalogoPadrao = () => [['Conserto de furo (remendo)', 35], ['Montagem / desmontagem', 25], ['Balanceamento (por roda)', 25], ['Troca de câmara de ar', 30],
+['Troca de válvula / bico', 15], ['Vulcanização', 80], ['Rodízio de pneus', 40], ['Calibragem', 0], ['Socorro externo', 80]]
+  .map(([nome, preco]) => ({ id: uid(), nome, preco, ativo: true }));
 function novoDB() {
   return {
-    versao: 1, criadoEm: Date.now(), demo: false,
-    config: { retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: '', rodape: 'Obrigado pela preferência! Volte sempre.', ultimoBackup: 0 },
-    users: [],
-    catalogo: [['Conserto de furo (remendo)', 35], ['Montagem / desmontagem', 25], ['Balanceamento (por roda)', 25], ['Troca de câmara de ar', 30],
-    ['Troca de válvula / bico', 15], ['Vulcanização', 80], ['Rodízio de pneus', 40], ['Calibragem', 0], ['Socorro externo', 80]]
-      .map(([nome, preco]) => ({ id: uid(), nome, preco, ativo: true })),
-    produtos: [], movEstoque: [], caixas: [], movCaixa: [], atendimentos: [], log: [], seq: { atend: 1 }
+    versao: 2, criadoEm: Date.now(), demo: false,
+    config: configPadrao(), meta: { lastHash: 'inicio', logN: 0, ultimaLimpeza: 0 },
+    users: [], catalogo: catalogoPadrao(), produtos: [], movEstoque: [], caixas: [], movCaixa: [], atendimentos: [], log: [], seq: { atend: 1 }
   };
 }
 function normaliza() {
   const base = novoDB();
   for (const k in base) if (DB[k] === undefined) DB[k] = base[k];
-  DB.config = Object.assign(base.config, DB.config || {});
+  DB.config = Object.assign(configPadrao(), DB.config || {});
   DB.seq = Object.assign({ atend: 1 }, DB.seq || {});
+  if (!DB.meta || DB.meta.logN === undefined) {             // dados antigos: monta a cadeia a partir do log
+    DB.log.forEach((e, i) => { if (e.n == null) e.n = i + 1; });
+    const ult = DB.log[DB.log.length - 1];
+    DB.meta = { lastHash: ult ? ult.h : 'inicio', logN: ult ? ult.n : 0, ultimaLimpeza: 0 };
+  }
 }
 function load() {
   const raw = localStorage.getItem(KEY);
@@ -103,32 +121,294 @@ function load() {
   catch (e) { localStorage.setItem('pb_dados_corrompido_' + Date.now(), raw); DB = novoDB(); }
   normaliza();
 }
+/* grava: devolve uma promessa com true (gravou) ou false (não gravou) */
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(DB)); }
-  catch (e) { alert('Não foi possível salvar: o armazenamento do aparelho está cheio. Faça um backup e diminua o tempo de retenção.'); }
+  if (MODO === 'nuvem') return salvarNuvem();
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); return Promise.resolve(true); }
+  catch (e) { alert('Não foi possível salvar: o armazenamento do aparelho está cheio. Faça um backup e diminua o tempo de retenção.'); return Promise.resolve(false); }
 }
 
 /* log de auditoria: só acrescenta, e cada registro guarda o hash do anterior */
-function logHash(e) { return cyrb53(e.p + '|' + JSON.stringify([e.ts, e.uid, e.un, e.modulo, e.acao, e.detalhe, e.dados])); }
+function logHash(e) {
+  const d = [e.ts, e.uid, e.un, e.modulo, e.acao, e.detalhe, e.dados];
+  return cyrb53(e.p + '|' + (e.hv === 2 ? estavel(d) : JSON.stringify(d)));
+}
 function log(modulo, acao, detalhe, dados, quem) {
-  const ult = DB.log[DB.log.length - 1];
   const u = quem && typeof quem === 'object' ? quem : (typeof quem === 'string' ? null : ME);
   const e = {
     id: uid(), ts: agora(), uid: u ? u.id : null, un: u ? u.nome : (quem || 'Sistema'),
-    modulo, acao, detalhe: detalhe || '', dados: dados == null ? null : JSON.parse(JSON.stringify(dados)), p: ult ? ult.h : 'inicio'
+    modulo, acao, detalhe: detalhe || '', dados: dados == null ? null : JSON.parse(JSON.stringify(dados)),
+    p: DB.meta.lastHash || 'inicio', n: (DB.meta.logN || 0) + 1, hv: 2
   };
   e.h = logHash(e);
+  DB.meta.lastHash = e.h; DB.meta.logN = e.n;
   DB.log.push(e);
 }
+function verificaCadeia(l) {
+  const ruins = []; let faltam = 0;
+  l.forEach((e, i) => {
+    let ok = logHash(e) === e.h;
+    if (i > 0) { const a = l[i - 1]; if (e.n && a.n && e.n !== a.n + 1) faltam += Math.max(0, e.n - a.n - 1); else if (e.p !== a.h) ok = false; }
+    if (!ok) ruins.push(e);
+  });
+  return { ruins, faltam };
+}
 
-/* apaga o que passou do prazo de retenção (padrão: 1 ano) */
+/* apaga o que passou do prazo de retenção (padrão: 1 ano) — modo local */
 function limpeza() {
+  if (MODO === 'nuvem') return;
   const lim = Date.now() - DB.config.retencaoDias * 864e5, c = {};
   const f = k => { const n = DB[k].length; DB[k] = DB[k].filter(x => (x.ts || 0) >= lim); c[k] = n - DB[k].length; };
   ['log', 'movCaixa', 'movEstoque', 'atendimentos'].forEach(f);
   const n = DB.caixas.length; DB.caixas = DB.caixas.filter(x => x.status === 'aberto' || (x.fechadoEm || x.ts) >= lim); c.caixas = n - DB.caixas.length;
   const tot = Object.values(c).reduce((a, b) => a + b, 0);
   if (tot) { log('sistema', 'Limpeza automática', `${tot} registro(s) com mais de ${DB.config.retencaoDias} dias removidos`, c, 'Sistema'); save(); }
+}
+
+/* =============================================================
+   NUVEM (Firebase / Firestore)
+   Cada ação muda os dados na memória e chama save(). Na nuvem, save()
+   compara com o que veio do servidor e grava só o que mudou, numa
+   transação que confere a versão da base: se outro celular gravou
+   no meio, nada é gravado e a tela volta ao estado do servidor.
+   ============================================================= */
+const CFG = window.FIREBASE_CONFIG || null;
+const NUVEM_OK = !!(CFG && CFG.projectId);
+const LOJA = window.LOJA_ID || 'paulinho';
+let MODO = NUVEM_OK && localStorage.getItem(MKEY) !== 'local' ? 'nuvem' : 'local';
+const COLS = ['users', 'catalogo', 'produtos', 'caixas', 'movEstoque', 'movCaixa', 'atendimentos', 'log'];
+const JANELA = ['movEstoque', 'movCaixa', 'atendimentos', 'log'];   // essas só carregam o último mês; o resto é buscado sob demanda
+const SNAP = {};
+let SNAP_META = null, SNAP_CONFIG = null, BASE_V = 0, EMCOMMIT = false, DE_NOVO = false, COMMIT_ATUAL = null;
+let DESDE = 0, BUSCANDO = false, DESLIGAR = [], NUVEM_LIGADA = false, NUVEM_PRONTA = false, AUTH_OFF = null, ACABOU_DE_ATIVAR = false, T_RV = null;
+
+function carregarFirebase() {
+  if (window.FB) return Promise.resolve(window.FB);
+  const B = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  return Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]).then(([A, U, S]) => {
+    const app = A.initializeApp(CFG);
+    let db;
+    try { db = S.initializeFirestore(app, { localCache: S.persistentLocalCache({ tabManager: S.persistentMultipleTabManager() }) }); }
+    catch (e) { db = S.getFirestore(app); }
+    return (window.FB = { db, auth: U.getAuth(app), U, S });
+  });
+}
+const ref = (col, id) => FB.S.doc(FB.db, 'lojas', LOJA, col, id);
+const colRef = col => FB.S.collection(FB.db, 'lojas', LOJA, col);
+
+function telaAviso(msg) {
+  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${pneu(84, 'gira')}${logo('xl')}<p class="mu center">${esc(msg)}</p></div><div class="faixa"></div></div>`;
+}
+function telaErroNuvem(msg) {
+  ME = null; fecharModal();
+  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${pneu(70)}${logo('xl')}
+    <div class="lsub">Sem acesso à base</div><p class="center">${esc(msg)}</p>
+    <button class="btn y big w100" onclick="location.reload()">Tentar de novo</button>
+    <button class="btn w100" onclick="carregarDemo()">Ver a demonstração</button></div><div class="faixa"></div></div>`;
+}
+function bootNuvem() {
+  telaAviso('Conectando à base da oficina…');
+  DB = novoDB(); DB.catalogo = [];
+  carregarFirebase().then(() => {
+    AUTH_OFF = FB.U.onAuthStateChanged(FB.auth, u => {
+      if (MODO !== 'nuvem') return;
+      if (u) { if (!NUVEM_LIGADA) ligarNuvem(); }
+      else { desligarNuvem(); ME = null; telaAtivar(); }
+    });
+  }).catch(() => telaErroNuvem('Não consegui carregar o Firebase. Confira a internet e tente de novo.'));
+}
+function telaAtivar(msg) {
+  ME = null; fecharModal();
+  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${pneu(70)}${logo('xl')}
+    <div class="lsub">Ativar este celular</div>
+    <p class="mu center">Feito uma vez em cada aparelho, pela gerência, com a conta da loja. Depois disso a equipe entra só com o código.</p>
+    <label>E-mail da loja<input id="a_mail" type="email" inputmode="email" autocomplete="username"></label>
+    <label>Senha da loja<input id="a_senha" type="password" autocomplete="current-password"></label>
+    <button class="btn y big w100" onclick="ativarAparelho()">Ativar</button>
+    <div class="lmsg" id="lmsg">${esc(msg || '')}</div>
+    <div class="ou">ou</div>
+    <button class="btn w100" onclick="carregarDemo()">Ver a demonstração</button>
+    <p class="mu small center">A demonstração fica só neste aparelho e não mexe na base da oficina.</p>
+  </div><div class="faixa"></div></div>`;
+}
+function ativarAparelho() {
+  const m = val('a_mail').toLowerCase(), s = $('#a_senha').value, msg = $('#lmsg');
+  if (!m || !s) { msg.textContent = 'Preencha o e-mail e a senha.'; return; }
+  msg.textContent = 'Conferindo…';
+  ACABOU_DE_ATIVAR = true;
+  FB.U.signInWithEmailAndPassword(FB.auth, m, s).catch(e => {
+    ACABOU_DE_ATIVAR = false;
+    msg.textContent = e.code === 'auth/too-many-requests' ? 'Muitas tentativas. Espere alguns minutos.' : e.code === 'auth/network-request-failed' ? 'Sem internet. Tente de novo.' : 'E-mail ou senha incorretos.';
+  });
+}
+function ligarNuvem() {
+  NUVEM_LIGADA = true; NUVEM_PRONTA = false;
+  telaAviso('Carregando a base da oficina…');
+  const S = FB.S, prontos = new Set(), total = COLS.length + 2;
+  DESDE = dia0(Date.now() - 31 * 864e5);
+  COLS.forEach(c => SNAP[c] = new Map());
+  SNAP_META = null; SNAP_CONFIG = null; BASE_V = 0;
+  const pronto = k => { if (prontos.has(k)) return; prontos.add(k); if (prontos.size === total) nuvemPronta(); };
+  const erro = e => {
+    desligarNuvem();
+    telaErroNuvem(e && e.code === 'permission-denied'
+      ? 'O celular está ativado, mas as regras do Firestore não liberaram o acesso. Confira o e-mail da loja nas regras.'
+      : 'Falha ao ler a base: ' + ((e && e.message) || e));
+  };
+  COLS.forEach(col => {
+    const q = JANELA.includes(col) ? S.query(colRef(col), S.where('ts', '>=', DESDE)) : colRef(col);
+    DESLIGAR.push(S.onSnapshot(q, snap => {
+      snap.docChanges().forEach(ch => { if (ch.type === 'removed') SNAP[col].delete(ch.doc.id); else SNAP[col].set(ch.doc.id, estavel(ch.doc.data())); });
+      if (NUVEM_PRONTA && !EMCOMMIT) { aplicar(col); depoisRemoto(col); }
+      pronto(col);
+    }, erro));
+  });
+  DESLIGAR.push(S.onSnapshot(ref('estado', 'meta'), d => {
+    const m = d.exists() ? d.data() : null;
+    if (!SNAP_META || (m && (m.v || 0) >= (SNAP_META.v || 0))) SNAP_META = m;
+    if (NUVEM_PRONTA && !EMCOMMIT) aplicarMeta();
+    pronto('meta');
+  }, erro));
+  DESLIGAR.push(S.onSnapshot(ref('estado', 'config'), d => {
+    SNAP_CONFIG = d.exists() ? estavel(d.data()) : null;
+    if (NUVEM_PRONTA && !EMCOMMIT) aplicarConfig();
+    pronto('config');
+  }, erro));
+}
+function desligarNuvem() {
+  DESLIGAR.forEach(f => { try { f(); } catch (e) { } });
+  DESLIGAR = []; NUVEM_LIGADA = false; NUVEM_PRONTA = false;
+}
+function aplicarMeta() {
+  const m = SNAP_META || {};
+  BASE_V = m.v || 0;
+  DB.meta = { lastHash: m.lastHash || 'inicio', logN: m.logN || 0, ultimaLimpeza: m.ultimaLimpeza || 0 };
+  DB.seq.atend = m.seqAtend || 1;
+}
+function aplicarConfig() { DB.config = Object.assign(configPadrao(), SNAP_CONFIG ? JSON.parse(SNAP_CONFIG) : {}); }
+/* deixa DB[col] igual ao servidor, mantendo os mesmos objetos (telas abertas continuam valendo) */
+function aplicar(col) {
+  const s = SNAP[col], arr = DB[col], vistos = new Set();
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const o = arr[i], j = s.get(o.id);
+    if (j === undefined) { arr.splice(i, 1); continue; }
+    vistos.add(o.id);
+    if (col === 'log') continue;   // registro de log nunca muda
+    if (estavel(o) !== j) { for (const k in o) delete o[k]; Object.assign(o, JSON.parse(j)); }
+  }
+  let novo = false;
+  s.forEach((j, id) => { if (!vistos.has(id)) { arr.push(JSON.parse(j)); novo = true; } });
+  if (novo) arr.sort(col === 'log' ? (a, b) => (a.n || 0) - (b.n || 0) : (a, b) => (a.ts || a.criadoEm || 0) - (b.ts || b.criadoEm || 0));
+}
+function nuvemPronta() {
+  NUVEM_PRONTA = true;
+  aplicarMeta(); aplicarConfig(); COLS.forEach(aplicar);
+  if (!DB.users.length) return telaSetup();
+  if (ACABOU_DE_ATIVAR) { ACABOU_DE_ATIVAR = false; log('acesso', 'Celular ativado', (navigator.userAgent.match(/\(([^)]+)\)/) || [, 'aparelho'])[1].slice(0, 80), null, 'Aparelho novo'); save(); }
+  const s = sessaoAtual(), u = s && DB.users.find(x => x.id === s.uid && x.ativo);
+  if (u) { ME = u; render(); limpezaNuvem(); } else telaLogin();
+}
+function depoisRemoto(col) {
+  if (!ME) return;
+  if (col === 'users' && (!ME.ativo || !DB.users.includes(ME))) { localStorage.removeItem(SKEY); return telaLogin('Seu acesso foi alterado. Entre de novo.'); }
+  clearTimeout(T_RV);
+  T_RV = setTimeout(() => { if (!ME || !$('#view')) return; if (VIEW === 'atender') refazComanda(); else if (!$('#modal .bk')) rv(); }, 400);
+}
+function salvarNuvem() {
+  if (!NUVEM_PRONTA) return Promise.resolve(false);
+  if (EMCOMMIT) { DE_NOVO = true; return COMMIT_ATUAL; }
+  const w = [];
+  COLS.forEach(col => {
+    const s = SNAP[col];
+    DB[col].forEach(o => { if (col === 'log' && s.has(o.id)) return; const j = estavel(o); if (s.get(o.id) !== j) w.push([col, o.id, j]); });
+  });
+  const cj = estavel(DB.config); if (cj !== SNAP_CONFIG) w.push(['estado', 'config', cj]);
+  const metaAntiga = SNAP_META || {};
+  const metaMudou = (metaAntiga.ultimaLimpeza || 0) !== (DB.meta.ultimaLimpeza || 0);
+  if (!w.length && !metaMudou) return Promise.resolve(true);
+  const base = BASE_V;
+  const nova = { v: base + 1, lastHash: DB.meta.lastHash, logN: DB.meta.logN, seqAtend: DB.seq.atend, ultimaLimpeza: DB.meta.ultimaLimpeza || 0 };
+  EMCOMMIT = true; rede();
+  const S = FB.S;
+  const tx = navigator.onLine === false ? Promise.reject({ code: 'pb/offline' }) : S.runTransaction(FB.db, async t => {
+    const m = await t.get(ref('estado', 'meta'));
+    if ((m.exists() ? (m.data().v || 0) : 0) !== base) throw { code: 'pb/conflito' };
+    w.forEach(([c, id, j]) => t.set(ref(c, id), JSON.parse(j)));
+    t.set(ref('estado', 'meta'), nova);
+  });
+  const demora = new Promise((_, rej) => setTimeout(() => rej({ code: 'pb/demora' }), 20000));
+  COMMIT_ATUAL = Promise.race([tx, demora]).then(() => {
+    w.forEach(([c, id, j]) => { if (c === 'estado') SNAP_CONFIG = j; else SNAP[c].set(id, j); });
+    if (!SNAP_META || (SNAP_META.v || 0) < nova.v) SNAP_META = nova;
+    BASE_V = nova.v;
+    return true;
+  }, e => {
+    const c = e && e.code;
+    toast(c === 'pb/conflito' ? 'Outro celular gravou ao mesmo tempo. Nada foi salvo: confira e faça de novo.'
+      : (c === 'pb/offline' || c === 'unavailable' || c === 'pb/demora') ? 'Sem conexão: não foi salvo. Tente de novo quando a internet voltar.'
+        : c === 'permission-denied' ? 'A base recusou a gravação (permissão). Fale com a gerência.' : 'Não foi salvo: ' + ((e && e.message) || c), 'err');
+    return false;
+  }).then(ok => {
+    EMCOMMIT = false;
+    if (ok && DE_NOVO) { DE_NOVO = false; return salvarNuvem(); }   // grava o que foi feito enquanto esperava
+    DE_NOVO = false;
+    aplicarMeta(); aplicarConfig(); COLS.forEach(aplicar);          // se falhou, isto desfaz as mudanças locais
+    rede();
+    if (!ok && ME && $('#view')) rv();
+    else depoisRemoto('');
+    return ok;
+  });
+  return COMMIT_ATUAL;
+}
+/* busca períodos mais antigos que o último mês (relatórios, histórico…) */
+function buscarAntigos(ini, cols) {
+  const S = FB.S, ate = DESDE;
+  return Promise.all(cols.map(col => S.getDocs(S.query(colRef(col), S.where('ts', '>=', ini), S.where('ts', '<', ate))).then(r => {
+    r.forEach(d => SNAP[col].set(d.id, estavel(d.data())));
+    if (!EMCOMMIT) aplicar(col);
+  })));
+}
+function periodoPronto(ini) {
+  if (MODO !== 'nuvem' || ini >= DESDE) return true;
+  if (!BUSCANDO) {
+    BUSCANDO = true;
+    buscarAntigos(ini, JANELA).then(() => { DESDE = Math.min(DESDE, ini); BUSCANDO = false; rv(); },
+      () => { BUSCANDO = false; toast('Não consegui buscar esse período. Confira a internet.', 'err'); });
+  }
+  return false;
+}
+async function limpezaNuvem(forcar) {
+  if (MODO !== 'nuvem' || !isAdm() || (!forcar && Date.now() - (DB.meta.ultimaLimpeza || 0) < 864e5)) return;
+  const S = FB.S, dias = Math.max(365, DB.config.retencaoDias), lim = Date.now() - dias * 864e5;
+  let tot = 0;
+  try {
+    for (const col of [...JANELA, 'caixas']) {
+      for (; ;) {
+        const r = await S.getDocs(S.query(colRef(col), S.where('ts', '<', lim), S.limit(400)));
+        const docs = r.docs.filter(d => col !== 'caixas' || d.data().status !== 'aberto');
+        if (!docs.length) break;
+        const b = S.writeBatch(FB.db); docs.forEach(d => b.delete(d.ref)); await b.commit();
+        docs.forEach(d => SNAP[col].delete(d.id)); tot += docs.length;
+        if (r.docs.length < 400) break;
+      }
+      if (!EMCOMMIT) aplicar(col);
+    }
+  } catch (e) { return; }
+  DB.meta.ultimaLimpeza = Date.now();
+  if (tot) log('sistema', 'Limpeza automática', `${tot} registro(s) com mais de ${dias} dias removidos`, null, 'Sistema');
+  save();
+}
+function rede() {
+  const el = $('#net'); if (!el) return;
+  const st = EMCOMMIT ? 'sync' : navigator.onLine === false ? 'off' : 'on';
+  el.className = 'net ' + st;
+  el.title = st === 'sync' ? 'Salvando na base…' : st === 'off' ? 'Sem internet: dá para consultar, mas não grava' : 'Conectado à base da oficina';
+}
+function desativarAparelho() {
+  confirma('Desativar este celular? Para usar de novo será preciso o e-mail e a senha da loja.', () => {
+    log('acesso', 'Celular desativado', 'Saiu da conta da loja');
+    save().then(() => { localStorage.removeItem(SKEY); ME = null; FB.U.signOut(FB.auth); });
+  }, 'Desativar', 'r');
 }
 
 /* ---------------- janelas e avisos ---------------- */
@@ -145,11 +425,11 @@ function modal(titulo, corpo, botoes) {
   });
   if (matchMedia('(min-width:900px)').matches) { const p = m.querySelector('.mb input,.mb select,.mb textarea'); if (p) setTimeout(() => p.focus(), 40); }
 }
-function fecharModal() { MTOK++; $('#modal').innerHTML = ''; }
+function fecharModal() { MTOK++; const m = $('#modal'); if (m) m.innerHTML = ''; }
 function confirma(msg, fn, ok = 'Confirmar', cls = 'y') { modal('Confirme', `<p>${msg}</p>`, [{ t: 'Voltar' }, { t: ok, cls, fn }]); }
 function toast(msg, tipo) {
   const t = document.createElement('div'); t.className = 't ' + (tipo || ''); t.textContent = msg;
-  $('#toast').appendChild(t); setTimeout(() => t.remove(), 3200);
+  $('#toast').appendChild(t); setTimeout(() => t.remove(), tipo === 'err' ? 5000 : 3200);
 }
 function baixar(nome, conteudo, tipo) {
   const a = document.createElement('a');
@@ -165,34 +445,33 @@ function csv(nome, linhas) {
 /* ---------------- primeiro acesso ---------------- */
 function novoUser(nome, role, cod) {
   const salt = uid();
-  return { id: uid(), nome, role, salt, hash: hashCodigo(cod, salt), ativo: true, criadoEm: agora(), criadoPor: ME ? ME.nome : nome, ultimoAcesso: 0 };
+  return { id: uid(), nome, role, salt, hash: hashCodigo(cod, salt), ativo: true, criadoEm: agora(), criadoPor: ME ? ME.nome : 'Sistema', ultimoAcesso: 0 };
 }
 function telaSetup() {
   ME = null;
   $('#root').innerHTML = `<div class="login"><div class="faixa"></div>
   <div class="lbox">${pneu(70)}${logo('xl')}
     <div class="lsub">Primeiro acesso</div>
-    <p class="mu center">Cadastre o dono do sistema. Ele tem o controle máximo, inclusive o log de tudo o que acontece.</p>
-    <label>Nome<input id="s_nome" autocomplete="off"></label>
-    <label>Código: 6 primeiros números do CPF<input id="s_cod" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
-    <label>Repita o código<input id="s_cod2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>
-    <button class="btn y big w100" onclick="criarDono()">Começar</button>
+    <p class="mu center">${MODO === 'nuvem' ? 'A base da oficina está vazia.' : 'Nada cadastrado neste aparelho ainda.'} Ao começar, o sistema cria dois acessos:</p>
+    <div class="demo-box"><div><span>Gerência (controle total)</span><b>111111</b></div><div><span>Funcionário</span><b>222222</b></div></div>
+    <p class="mu small center">Nomes e códigos podem ser trocados depois em Equipe e serviços.</p>
+    <button class="btn y big w100" onclick="criarAcessos()">Começar a usar</button>
     <div class="lmsg" id="lmsg"></div>
     <div class="ou">ou</div>
     <button class="btn w100" onclick="carregarDemo()">Abrir a demonstração</button>
-    <p class="mu small center">A demonstração já vem com equipe, estoque e duas semanas de movimento fictício, para treinar.</p>
+    <p class="mu small center">A demonstração já vem com equipe, estoque e duas semanas de movimento fictício, para treinar${MODO === 'nuvem' ? ', e fica só neste aparelho' : ''}.</p>
   </div><div class="faixa"></div></div>`;
 }
-function criarDono() {
-  const nome = val('s_nome'), c1 = val('s_cod'), c2 = val('s_cod2'), msg = $('#lmsg');
-  if (nome.length < 2) return msg.textContent = 'Informe o nome.';
-  if (!/^\d{6}$/.test(c1)) return msg.textContent = 'O código precisa ter exatamente 6 números.';
-  if (c1 !== c2) return msg.textContent = 'Os códigos não conferem.';
-  const u = novoUser(nome, 'adm', c1);
-  DB.users.push(u);
-  log('sistema', 'Sistema iniciado', `Dono cadastrado: ${nome}`, null, u);
-  save();
-  telaLogin('Pronto! Agora entre com o seu código.');
+function criarAcessos() {
+  if (DB.users.length) return telaLogin();
+  if (!DB.catalogo.length) DB.catalogo = catalogoPadrao();
+  const g = novoUser('Gerência', 'adm', '111111'), f = novoUser('Funcionário', 'func', '222222');
+  DB.users.push(g, f);
+  log('sistema', 'Sistema iniciado', 'Acessos criados: Gerência e Funcionário', null, g);
+  log('cadastro', 'Pessoa cadastrada', 'Gerência · controle total', { id: g.id, role: 'adm' }, g);
+  log('cadastro', 'Pessoa cadastrada', 'Funcionário', { id: f.id, role: 'func' }, g);
+  $('#lmsg').textContent = 'Criando…';
+  save().then(ok => { if (ok) telaLogin('Pronto! Gerência: 111111 · Funcionário: 222222'); else $('#lmsg').textContent = 'Não consegui criar agora. Tente de novo.'; });
 }
 
 /* ---------------- entrada ---------------- */
@@ -205,7 +484,7 @@ function telaLogin(msg) {
     <div class="dots" id="dots">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="C" class="aux">Limpar</button><button data-k="0">0</button><button data-k="B" class="aux">Apagar</button></div>
     <div class="lmsg" id="lmsg">${esc(msg || '')}</div>
-    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Dono</span><b>111111</b></div><div><span>Gerência</span><b>222222</b></div><div><span>Funcionário</span><b>333333</b></div></div>` : ''}
+    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Gerência</span><b>111111</b></div><div><span>Funcionário</span><b>222222</b></div></div>` : ''}
     <div class="relogio" id="relogio"></div>
   </div><div class="faixa"></div></div>`;
   document.querySelectorAll('.pad button').forEach(b => b.onclick = () => tecla(b.dataset.k));
@@ -244,6 +523,7 @@ function entrar() {
   save();
   VIEW = 'inicio';
   saudacao();
+  limpezaNuvem();
 }
 function saudacao() {
   $('#root').innerHTML = `<div class="splash">${pneu(116)}<h1>${greet()},<br><span>${esc(primeiro(ME.nome))}</span>!</h1><p>${dataExtenso()}</p></div>`;
@@ -292,7 +572,7 @@ function render() {
       <nav>${m.map(x => (x.g ? `<div class="ng">${x.g}</div>` : '') + `<a class="${x.k === VIEW ? 'on' : ''}" onclick="ir('${x.k}')">${x.t}</a>`).join('')}</nav>
       <div class="foot">${esc(ME.nome)}<br><span>${FUNCOES[ME.role]}</span></div></aside>
     <main>
-      <header class="top">${logo('sm')}<h2>${atual.t}</h2><span class="ses" id="ses"></span><button class="btn sm" onclick="sair()">Sair</button></header>
+      <header class="top">${logo('sm')}<h2>${atual.t}</h2>${MODO === 'nuvem' ? '<span class="net" id="net"></span>' : ''}<span class="ses" id="ses"></span><button class="btn sm" onclick="sair()">Sair</button></header>
       <div class="ptitle">${atual.t}</div>
       <section id="view"></section>
     </main>
@@ -300,7 +580,7 @@ function render() {
   </div>`;
   $('#view').innerHTML = VIEWS[VIEW]();
   depois();
-  atualizaSessao();
+  atualizaSessao(); rede();
 }
 function rv() {
   if (!ME) return;
@@ -324,7 +604,8 @@ function ir(k) { VIEW = k; render(); window.scrollTo(0, 0); }
 function abrirMenu() {
   let grupo = '';
   const itens = menu().map(x => { let h = ''; if (x.g && x.g !== grupo) { grupo = x.g; h += `<div class="menu-g">${x.g}</div>`; } return h + `<button class="${x.k === VIEW ? 'on' : ''}" onclick="fecharModal();ir('${x.k}')">${x.t}</button>`; }).join('');
-  modal('Menu', `<div class="quem">${pneu(44)}<div><b>${esc(ME.nome)}</b><span class="mu">${FUNCOES[ME.role]} · sessão até ${hr(sessaoAtual().exp)}</span></div></div><div class="menu-m">${itens}</div>`,
+  const s = sessaoAtual();
+  modal('Menu', `<div class="quem">${pneu(44)}<div><b>${esc(ME.nome)}</b><span class="mu">${FUNCOES[ME.role]}${s ? ' · sessão até ' + hr(s.exp) : ''}</span></div></div><div class="menu-m">${itens}</div>`,
     [{ t: 'Sair do sistema', cls: 'r', fn: sair }, { t: 'Fechar' }]);
 }
 
@@ -420,7 +701,7 @@ function comandaHTML() {
     ${CART.itens.length ? '<button class="btn link" onclick="limparCart()">Limpar comanda</button>' : ''}
   </div>`;
 }
-function refazComanda() { const c = $('#comanda'); if (c) c.innerHTML = comandaHTML(); const f = $('#fbarw'); if (f) f.innerHTML = fbarHTML(); }
+function refazComanda() { if (!CART) return; const c = $('#comanda'); if (c) c.innerHTML = comandaHTML(); const f = $('#fbarw'); if (f) f.innerHTML = fbarHTML(); }
 function addServ(id) {
   const s = DB.catalogo.find(x => x.id === id); if (!s) return;
   const ja = CART.itens.find(i => i.tipo === 'S' && i.ref === id);
@@ -466,9 +747,12 @@ function finalizarAtend(forcar) {
     if (falta.length) return confirma(`Estoque insuficiente para:<br><b>${falta.map(i => esc(i.nome)).join('<br>')}</b><br><br>Finalizar mesmo assim? O saldo fica negativo até alguém registrar a entrada.`, () => finalizarAtend(true), 'Finalizar assim mesmo');
   }
   const a = gravarAtend(CART, ME, c);
-  save(); CART = null; rv();
-  modal(`Atendimento #${a.num} registrado`, `<p style="font-family:var(--cond);font-size:30px;font-weight:700">${R(a.total)} <span class="mu" style="font-size:17px">${a.forma}</span></p><p class="mu">Lançado no caixa${a.itens.some(i => i.tipo === 'P') ? ' e baixado do estoque' : ''}.</p>`,
-    [{ t: 'WhatsApp', cls: 'g', fn: () => { whats(a.id); return false; } }, { t: 'Imprimir', fn: () => { imprimirAtend(a.id); return false; } }, { t: 'Novo atendimento', cls: 'y' }]);
+  save().then(ok => {
+    if (!ok) return;   // não gravou: a comanda continua na tela para tentar de novo
+    CART = null; rv();
+    modal(`Atendimento #${a.num} registrado`, `<p style="font-family:var(--cond);font-size:30px;font-weight:700">${R(a.total)} <span class="mu" style="font-size:17px">${a.forma}</span></p><p class="mu">Lançado no caixa${a.itens.some(i => i.tipo === 'P') ? ' e baixado do estoque' : ''}.</p>`,
+      [{ t: 'WhatsApp', cls: 'g', fn: () => { whats(a.id); return false; } }, { t: 'Imprimir', fn: () => { imprimirAtend(a.id); return false; } }, { t: 'Novo atendimento', cls: 'y' }]);
+  });
 }
 
 /* ================= LISTA DE ATENDIMENTOS ================= */
@@ -481,18 +765,19 @@ function tabelaAtend(l) {
 }
 VIEWS.atendimentos = () => {
   const f = F.at || (F.at = { de: isoD(Date.now() - 6 * 864e5), ate: isoD(Date.now()), u: '', q: '', st: '' });
+  const filtros = `<div class="filtros">
+    <label class="grow">Buscar<input type="search" placeholder="cliente, placa, telefone ou nº" value="${esc(f.q)}" onchange="F.at.q=this.value;rv()"></label>
+    ${filtroDatas('at')}${isGer() ? filtroPessoa('at', DB.users) : ''}
+    <label>Situação<select onchange="F.at.st=this.value;rv()">${opts([['', 'Todas'], ['ok', 'Válidos'], ['cancelado', 'Cancelados']], f.st)}</select></label>
+  </div>`;
+  if (!periodoPronto(fromIso(f.de))) return filtros + carregando();
   let l = DB.atendimentos.filter(a => a.ts >= fromIso(f.de) && a.ts <= fromIso(f.ate, true));
   if (!isGer()) l = l.filter(a => a.uid === ME.id); else if (f.u) l = l.filter(a => a.uid === f.u);
   if (f.st) l = l.filter(a => a.status === f.st);
   if (f.q) { const q = f.q.toLowerCase(); l = l.filter(a => [a.cliente, a.placa, a.tel, a.veiculo, '#' + a.num].join(' ').toLowerCase().includes(q)); }
   l = l.slice().reverse();
   const tot = sum(l.filter(a => a.status === 'ok'), 'total');
-  return `<div class="filtros">
-    <label class="grow">Buscar<input type="search" placeholder="cliente, placa, telefone ou nº" value="${esc(f.q)}" onchange="F.at.q=this.value;rv()"></label>
-    ${filtroDatas('at')}${isGer() ? filtroPessoa('at', DB.users) : ''}
-    <label>Situação<select onchange="F.at.st=this.value;rv()">${opts([['', 'Todas'], ['ok', 'Válidos'], ['cancelado', 'Cancelados']], f.st)}</select></label>
-  </div>
-  <div class="resumo">${l.length} atendimento(s) · ${R(tot)} em válidos</div>
+  return filtros + `<div class="resumo">${l.length} atendimento(s) · ${R(tot)} em válidos</div>
   ${l.length ? tabelaAtend(l.slice(0, 300)) : vazio('Nenhum atendimento no período.')}`;
 };
 function verAtend(id) {
@@ -520,6 +805,8 @@ function cancelarAtend(id) {
     [{ t: 'Voltar' }, {
       t: 'Cancelar atendimento', cls: 'r', fn: () => {
         const mot = val('m_mot'); if (mot.length < 3) { toast('Informe o motivo.', 'err'); return false; }
+        const cx = caixaAberto();
+        if (a.status !== 'ok' || (a.total > 0 && !cx)) { toast('A situação mudou em outro celular. Confira de novo.', 'err'); return; }
         const ts = agora();
         a.status = 'cancelado'; a.cancel = { ts, uid: ME.id, un: ME.nome, motivo: mot };
         a.itens.filter(i => i.tipo === 'P').forEach(i => {
@@ -527,7 +814,7 @@ function cancelarAtend(id) {
           p.qtd += i.qtd;
           DB.movEstoque.push({ id: uid(), ts, uid: ME.id, un: ME.nome, prod: p.id, pn: p.nome, tipo: 'Estorno', qtd: i.qtd, saldo: p.qtd, obs: `Cancelamento do atendimento #${a.num}` });
         });
-        if (a.total > 0) DB.movCaixa.push({ id: uid(), ts, uid: ME.id, un: ME.nome, caixaId: c.id, tipo: 'S', cat: 'Estorno', forma: a.forma, desc: `Estorno do atendimento #${a.num}`, valor: a.total, ref: a.id });
+        if (a.total > 0) DB.movCaixa.push({ id: uid(), ts, uid: ME.id, un: ME.nome, caixaId: cx.id, tipo: 'S', cat: 'Estorno', forma: a.forma, desc: `Estorno do atendimento #${a.num}`, valor: a.total, ref: a.id });
         log('atendimento', 'Atendimento cancelado', `#${a.num} · ${R(a.total)} · ${mot}`, { atendimento: a.id, motivo: mot });
         save(); rv(); toast('Atendimento cancelado.');
       }
@@ -585,7 +872,14 @@ function gravarAbertura(u, troco) {
 function abrirCaixa() {
   if (caixaAberto()) { toast('O caixa já está aberto.'); return; }
   modal('Abrir caixa', `<p class="mu">Conte o dinheiro que está na gaveta para começar o dia.</p><label>Troco inicial (R$)<input id="m_troco" inputmode="decimal" placeholder="0,00"></label>`,
-    [{ t: 'Cancelar' }, { t: 'Abrir caixa', cls: 'y', fn: () => { gravarAbertura(ME, Math.max(0, num(val('m_troco')))); save(); toast('Caixa aberto. Bom trabalho!'); render(); } }]);
+    [{ t: 'Cancelar' }, {
+      t: 'Abrir caixa', cls: 'y', fn: () => {
+        if (caixaAberto()) { toast('Outro celular já abriu o caixa.'); render(); return; }
+        gravarAbertura(ME, Math.max(0, num(val('m_troco'))));
+        save().then(ok => { if (ok) toast('Caixa aberto. Bom trabalho!'); });
+        render();
+      }
+    }]);
 }
 function gravarMovCx(u, c, tipo, cat, forma, desc, valor) {
   const m = { id: uid(), ts: agora(), uid: u.id, un: u.nome, caixaId: c.id, tipo, cat, forma, desc, valor };
@@ -594,15 +888,17 @@ function gravarMovCx(u, c, tipo, cat, forma, desc, valor) {
   return m;
 }
 function lancarCaixa(tipo) {
-  const c = caixaAberto(); if (!c) return toast('Abra o caixa primeiro.', 'err');
+  if (!caixaAberto()) return toast('Abra o caixa primeiro.', 'err');
   modal(tipo === 'E' ? 'Entrada no caixa' : 'Saída do caixa', `<div class="row"><label>Categoria<select id="m_cat">${opts(tipo === 'E' ? CAT_ENT : CAT_SAI)}</select></label><label>Forma<select id="m_forma">${opts(FORMAS)}</select></label></div>
     <label>Descrição<input id="m_desc" placeholder="${tipo === 'E' ? 'Ex.: venda de bico avulso' : 'Ex.: almoço, compra de cola'}"></label><label>Valor (R$)<input id="m_val" inputmode="decimal" placeholder="0,00"></label>`,
     [{ t: 'Cancelar' }, {
       t: 'Lançar', cls: 'y', fn: () => {
-        const v = num(val('m_val')), d = val('m_desc');
+        const v = num(val('m_val')), d = val('m_desc'), c = caixaAberto();
         if (v <= 0) { toast('Informe um valor.', 'err'); return false; }
         if (!d) { toast('Descreva o lançamento.', 'err'); return false; }
-        gravarMovCx(ME, c, tipo, val('m_cat'), val('m_forma'), d, v); save(); rv(); toast('Lançamento registrado.');
+        if (!c) { toast('O caixa foi fechado em outro celular.', 'err'); rv(); return; }
+        gravarMovCx(ME, c, tipo, val('m_cat'), val('m_forma'), d, v);
+        save().then(ok => { if (ok) toast('Lançamento registrado.'); }); rv();
       }
     }]);
 }
@@ -631,8 +927,10 @@ function fecharCaixa() {
     [{ t: 'Voltar' }, {
       t: 'Fechar caixa', cls: 'r', fn: () => {
         const raw = val('m_cont'); if (raw === '') { toast('Informe o valor contado.', 'err'); return false; }
-        gravarFechamento(ME, c, num(raw), val('m_obs')); save(); render();
-        if (isGer()) modal('Caixa fechado', resumoFechamento(c)); else toast('Caixa fechado. Conferência registrada.');
+        if (c.status !== 'aberto') { toast('Esse caixa já foi fechado em outro celular.', 'err'); render(); return; }
+        gravarFechamento(ME, c, num(raw), val('m_obs'));
+        save().then(ok => { if (!ok) return; if (isGer()) modal('Caixa fechado', resumoFechamento(c)); else toast('Caixa fechado. Conferência registrada.'); });
+        render();
       }
     }]);
 }
@@ -677,7 +975,9 @@ VIEWS.caixa = () => {
 };
 function verCaixa(id) {
   const c = DB.caixas.find(x => x.id === id); if (!c) return;
-  modal('Caixa de ' + new Date(c.ts).toLocaleDateString('pt-BR'), resumoFechamento(c) + '<h3 style="margin-top:6px">Lançamentos</h3>' + tabelaMovCx(DB.movCaixa.filter(m => m.caixaId === c.id).slice().reverse(), false));
+  const abrir = () => modal('Caixa de ' + new Date(c.ts).toLocaleDateString('pt-BR'), resumoFechamento(c) + '<h3 style="margin-top:6px">Lançamentos</h3>' + tabelaMovCx(DB.movCaixa.filter(m => m.caixaId === c.id).slice().reverse(), false));
+  if (MODO === 'nuvem' && c.ts < DESDE) { toast('Buscando os lançamentos desse dia…'); buscarAntigos(dia0(c.ts), ['movCaixa']).then(abrir, abrir); }
+  else abrir();
 }
 
 /* ================= ESTOQUE ================= */
@@ -707,13 +1007,14 @@ VIEWS.estoque = () => {
       : vazio(DB.produtos.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado ainda.')}`;
 };
 function movsEstoque(f) {
+  const filtros = `<div class="filtros"><label class="grow">Buscar<input type="search" value="${esc(f.mq)}" placeholder="produto, pessoa, observação" onchange="F.es.mq=this.value;rv()"></label>${filtroDatas('es')}
+    <label>Tipo<select onchange="F.es.tipo=this.value;rv()"><option value="">Todos</option>${opts(['Entrada', 'Saída', 'Venda', 'Ajuste', 'Estorno'], f.tipo)}</select></label></div>`;
+  if (!periodoPronto(fromIso(f.de))) return filtros + carregando();
   let l = DB.movEstoque.filter(m => m.ts >= fromIso(f.de) && m.ts <= fromIso(f.ate, true));
   if (f.tipo) l = l.filter(m => m.tipo === f.tipo);
   if (f.mq) { const q = f.mq.toLowerCase(); l = l.filter(m => (m.pn + ' ' + m.obs + ' ' + m.un).toLowerCase().includes(q)); }
   l = l.slice().reverse();
-  return `<div class="filtros"><label class="grow">Buscar<input type="search" value="${esc(f.mq)}" placeholder="produto, pessoa, observação" onchange="F.es.mq=this.value;rv()"></label>${filtroDatas('es')}
-    <label>Tipo<select onchange="F.es.tipo=this.value;rv()"><option value="">Todos</option>${opts(['Entrada', 'Saída', 'Venda', 'Ajuste', 'Estorno'], f.tipo)}</select></label></div>
-    <div class="resumo">${l.length} movimentação(ões)</div>
+  return filtros + `<div class="resumo">${l.length} movimentação(ões)</div>
     ${l.length ? `<table class="tbl"><thead><tr><th>Produto</th><th>Quando</th><th>Tipo</th><th class="num">Qtd</th><th class="num">Saldo</th><th>Obs.</th><th>Por</th></tr></thead><tbody>${l.slice(0, 400).map(m => `<tr>
       ${td('', esc(m.pn), 't1')}${td('Quando', dt(m.ts))}${td('Tipo', `<span class="bd ${m.qtd > 0 ? 'g' : 'r'}">${m.tipo}</span>`)}
       ${td('Qtd', `<b class="${m.qtd > 0 ? 'pos' : 'neg'}">${m.qtd > 0 ? '+' : ''}${m.qtd}</b>`, 'num')}${td('Saldo', m.saldo, 'num')}${td('Obs.', `<span class="mu">${esc(m.obs)}</span>`)}${td('Por', esc(primeiro(m.un)))}</tr>`).join('')}</tbody></table>` : vazio('Nenhuma movimentação no período.')}`;
@@ -742,7 +1043,7 @@ function movEst(id, tipo) {
       p.qtd += delta;
       DB.movEstoque.push({ id: uid(), ts: agora(), uid: ME.id, un: ME.nome, prod: p.id, pn: p.nome, tipo: rot, qtd: delta, saldo: p.qtd, obs: [motivo, obs, extra].filter(Boolean).join(' · ') });
       log('estoque', rot + ' de estoque', `${p.nome}: ${delta > 0 ? '+' : ''}${delta} (saldo ${antes} → ${p.qtd})${obs ? ' · ' + obs : ''}`, { produto: p.id, antes, depois: p.qtd, motivo, obs, extra });
-      save(); rv(); toast('Estoque atualizado.');
+      save().then(ok => { if (ok) toast('Estoque atualizado.'); }); rv();
     }
   }]);
 }
@@ -769,7 +1070,7 @@ function formProd(id) {
         if (q) DB.movEstoque.push({ id: uid(), ts: agora(), uid: ME.id, un: ME.nome, prod: n.id, pn: n.nome, tipo: 'Entrada', qtd: q, saldo: q, obs: 'Estoque inicial' });
         log('estoque', 'Produto cadastrado', `${d.nome} · ${q} ${d.un}`, n);
       }
-      save(); rv(); toast('Produto salvo.');
+      save().then(ok => { if (ok) toast('Produto salvo.'); }); rv();
     }
   }];
   if (p) bts.unshift({ t: p.ativo ? 'Desativar' : 'Reativar', cls: 'r', fn: () => { p.ativo = !p.ativo; log('estoque', p.ativo ? 'Produto reativado' : 'Produto desativado', p.nome); save(); rv(); } });
@@ -789,19 +1090,21 @@ function linhaTempo(l) {
 }
 VIEWS.historico = () => {
   const f = F.hi || (F.hi = { de: isoD(Date.now() - 6 * 864e5), ate: isoD(Date.now()), u: '', mod: '', q: '' });
-  let l = DB.log.filter(e => e.ts >= fromIso(f.de) && e.ts <= fromIso(f.ate, true) && !MOD_DONO.includes(e.modulo));
   let pessoas = DB.users;
+  if (isGer() && !isAdm()) pessoas = DB.users.filter(u => u.role !== 'adm');
+  const filtros = `<div class="filtros"><label class="grow">Buscar<input type="search" value="${esc(f.q)}" onchange="F.hi.q=this.value;rv()" placeholder="placa, produto, valor…"></label>${filtroDatas('hi')}${isGer() ? filtroPessoa('hi', pessoas) : ''}
+    <label>Área<select onchange="F.hi.mod=this.value;rv()"><option value="">Todas</option>${opts(['atendimento', 'caixa', 'estoque', 'cadastro'].map(m => [m, MOD_NOME[m]]), f.mod)}</select></label></div>`;
+  if (!periodoPronto(fromIso(f.de))) return filtros + carregando();
+  let l = DB.log.filter(e => e.ts >= fromIso(f.de) && e.ts <= fromIso(f.ate, true) && !MOD_DONO.includes(e.modulo));
   if (!isGer()) l = l.filter(e => e.uid === ME.id);
   else {
-    if (!isAdm()) { l = l.filter(e => { const u = userById(e.uid); return !u || u.role !== 'adm'; }); pessoas = DB.users.filter(u => u.role !== 'adm'); }
+    if (!isAdm()) l = l.filter(e => { const u = userById(e.uid); return !u || u.role !== 'adm'; });
     if (f.u) l = l.filter(e => e.uid === f.u);
   }
   if (f.mod) l = l.filter(e => e.modulo === f.mod);
   if (f.q) { const q = f.q.toLowerCase(); l = l.filter(e => (e.acao + ' ' + e.detalhe + ' ' + e.un).toLowerCase().includes(q)); }
   l = l.slice().reverse();
-  return `<div class="filtros"><label class="grow">Buscar<input type="search" value="${esc(f.q)}" onchange="F.hi.q=this.value;rv()" placeholder="placa, produto, valor…"></label>${filtroDatas('hi')}${isGer() ? filtroPessoa('hi', pessoas) : ''}
-    <label>Área<select onchange="F.hi.mod=this.value;rv()"><option value="">Todas</option>${opts(['atendimento', 'caixa', 'estoque', 'cadastro'].map(m => [m, MOD_NOME[m]]), f.mod)}</select></label></div>
-    <div class="resumo">${l.length} registro(s)${l.length > 500 ? ' · mostrando os 500 mais recentes' : ''} · guardado por ${DB.config.retencaoDias} dias</div>
+  return filtros + `<div class="resumo">${l.length} registro(s)${l.length > 500 ? ' · mostrando os 500 mais recentes' : ''} · guardado por ${DB.config.retencaoDias} dias</div>
     <div class="card">${linhaTempo(l.slice(0, 500))}</div>`;
 };
 
@@ -827,6 +1130,10 @@ function barras(l, fmt) {
 VIEWS.relatorios = () => {
   const f = F.re || (F.re = { p: '7', de: isoD(Date.now() - 29 * 864e5), ate: isoD(Date.now()) });
   const [ini, fim] = periodo(f);
+  const per = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7', '7 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['pers', 'Escolher datas']];
+  const filtros = `<div class="filtros"><div class="seg2">${per.map(([k, t]) => `<button class="${f.p === k ? 'on' : ''}" onclick="F.re.p='${k}';rv()">${t}</button>`).join('')}</div>
+    ${f.p === 'pers' ? filtroDatas('re') : ''}<button class="btn" onclick="exportAtend()">Exportar planilha (CSV)</button></div>`;
+  if (!periodoPronto(ini)) return filtros + carregando();
   const at = DB.atendimentos.filter(a => a.ts >= ini && a.ts <= fim), ok = at.filter(a => a.status === 'ok'), canc = at.filter(a => a.status !== 'ok');
   const fat = sum(ok, 'total');
   const serv = {}, prod = {}; let vendaP = 0, custoP = 0;
@@ -848,9 +1155,7 @@ VIEWS.relatorios = () => {
     const mx = Math.max(...dias.map(x => x.v), 1), passo = Math.ceil(dias.length / 8);
     colunas = `<div class="card"><h3>Faturamento por dia</h3><div class="cols">${dias.map((x, k) => `<div class="col" title="${x.l}: ${R(x.v)}"><i style="height:${(x.v / mx * 88).toFixed(1)}%"></i><span>${k % passo === 0 ? x.l : '&nbsp;'}</span></div>`).join('')}</div></div>`;
   }
-  const per = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7', '7 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['pers', 'Escolher datas']];
-  return `<div class="filtros"><div class="seg2">${per.map(([k, t]) => `<button class="${f.p === k ? 'on' : ''}" onclick="F.re.p='${k}';rv()">${t}</button>`).join('')}</div>
-    ${f.p === 'pers' ? filtroDatas('re') : ''}<button class="btn" onclick="exportAtend()">Exportar planilha (CSV)</button></div>
+  return filtros + `
   <div class="stats">
     <div class="stat y"><span>Faturamento</span><b>${R(fat)}</b><small>${ok.length} atendimento(s)</small></div>
     <div class="stat"><span>Ticket médio</span><b>${R(ok.length ? fat / ok.length : 0)}</b></div>
@@ -900,7 +1205,7 @@ VIEWS.cadastros = () => {
       ${td('', esc(u.nome) + (u.id === ME.id ? ' <span class="bd y">você</span>' : ''), 't1')}${td('Função', FUNCOES[u.role])}
       ${td('Situação', u.ativo ? '<span class="bd g">ativo</span>' : '<span class="bd r">desativado</span>')}${td('Último acesso', u.ultimoAcesso ? dt(u.ultimoAcesso) : '<span class="mu">nunca</span>')}
       ${td('', podeGerir(u) ? `<button class="btn sm" onclick="formUser('${u.id}')">Editar</button><button class="btn sm" onclick="novoCodigo('${u.id}')">Novo código</button>${u.id !== ME.id ? `<button class="btn sm ${u.ativo ? 'r' : ''}" onclick="toggleUser('${u.id}')">${u.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}` : '', 'acoes')}</tr>`).join('')}</tbody></table>
-    <p class="mu small" style="margin-top:12px">O código de acesso é guardado embaralhado: nem a gerência nem o dono conseguem ver. Se alguém esquecer, gere um novo.</p>`;
+    <p class="mu small" style="margin-top:12px">O código de acesso é guardado embaralhado: ninguém consegue ver, nem a gerência. Se alguém esquecer, gere um novo.</p>`;
 };
 function formUser(id) {
   if (!isGer()) return;
@@ -916,7 +1221,7 @@ function formUser(id) {
         const nome = val('m_nome'), role = proprio ? u.role : val('m_role');
         if (nome.length < 2) { toast('Informe o nome.', 'err'); return false; }
         if (u) {
-          if (u.role === 'adm' && role !== 'adm' && !outroDonoAtivo(u)) { toast('Precisa existir pelo menos um dono ativo.', 'err'); return false; }
+          if (u.role === 'adm' && role !== 'adm' && !outroDonoAtivo(u)) { toast('Precisa existir pelo menos uma gerência com controle total ativa.', 'err'); return false; }
           const antes = { nome: u.nome, role: u.role }; u.nome = nome; u.role = role;
           log('cadastro', 'Pessoa alterada', `${nome} · ${FUNCOES[role]}`, { id: u.id, antes, depois: { nome, role } });
         } else {
@@ -924,7 +1229,7 @@ function formUser(id) {
           const n = novoUser(nome, role, val('m_c1')); DB.users.push(n);
           log('cadastro', 'Pessoa cadastrada', `${nome} · ${FUNCOES[role]}`, { id: n.id, nome, role });
         }
-        save(); rv(); toast('Salvo.');
+        save().then(ok => { if (ok) toast('Salvo.'); }); rv();
       }
     }]);
 }
@@ -935,13 +1240,13 @@ function novoCodigo(id) {
       t: 'Salvar código', cls: 'y', fn: () => {
         const erro = validaCodigo(val('m_c1'), val('m_c2'), u.id); if (erro) { toast(erro, 'err'); return false; }
         u.salt = uid(); u.hash = hashCodigo(val('m_c1'), u.salt);
-        log('cadastro', 'Código redefinido', u.nome, { id: u.id }); save(); toast('Código atualizado.');
+        log('cadastro', 'Código redefinido', u.nome, { id: u.id }); save().then(ok => { if (ok) toast('Código atualizado.'); });
       }
     }]);
 }
 function toggleUser(id) {
   const u = userById(id); if (!u || !podeGerir(u) || u.id === ME.id) return;
-  if (u.ativo && u.role === 'adm' && !outroDonoAtivo(u)) return toast('Precisa existir pelo menos um dono ativo.', 'err');
+  if (u.ativo && u.role === 'adm' && !outroDonoAtivo(u)) return toast('Precisa existir pelo menos uma gerência com controle total ativa.', 'err');
   confirma(`${u.ativo ? 'Desativar' : 'Reativar'} o acesso de <b>${esc(u.nome)}</b>?${u.ativo ? '<br><span class="mu">O histórico dessa pessoa continua guardado.</span>' : ''}`, () => {
     u.ativo = !u.ativo; log('cadastro', u.ativo ? 'Acesso reativado' : 'Acesso desativado', u.nome, { id: u.id }); save(); rv();
   }, u.ativo ? 'Desativar' : 'Reativar', u.ativo ? 'r' : 'y');
@@ -962,17 +1267,19 @@ function formServ(id) {
 }
 function toggleServ(id) { const s = DB.catalogo.find(x => x.id === id); if (!s || !isGer()) return; s.ativo = !s.ativo; log('cadastro', s.ativo ? 'Serviço ativado' : 'Serviço desativado', s.nome); save(); rv(); }
 
-/* ================= AUDITORIA (só o dono) ================= */
+/* ================= AUDITORIA (controle total) ================= */
 VIEWS.auditoria = () => {
   const f = F.au || (F.au = { de: isoD(Date.now() - 6 * 864e5), ate: isoD(Date.now()), u: '', mod: '', q: '' });
+  const filtros = `<div class="filtros"><label class="grow">Buscar em tudo<input type="search" value="${esc(f.q)}" onchange="F.au.q=this.value;rv()" placeholder="inclusive nos dados de cada registro"></label>${filtroDatas('au')}${filtroPessoa('au', DB.users, true)}
+    <label>Área<select onchange="F.au.mod=this.value;rv()"><option value="">Todas</option>${opts(Object.entries(MOD_NOME), f.mod)}</select></label></div>`;
+  if (!periodoPronto(fromIso(f.de))) return filtros + carregando();
   let l = DB.log.filter(e => e.ts >= fromIso(f.de) && e.ts <= fromIso(f.ate, true));
   if (f.u === '?') l = l.filter(e => !e.uid); else if (f.u) l = l.filter(e => e.uid === f.u);
   if (f.mod) l = l.filter(e => e.modulo === f.mod);
   if (f.q) { const q = f.q.toLowerCase(); l = l.filter(e => (e.acao + ' ' + e.detalhe + ' ' + e.un + ' ' + JSON.stringify(e.dados || '')).toLowerCase().includes(q)); }
   l = l.slice().reverse(); AUD = l;
   const n = a => l.filter(e => a.includes(e.acao)).length;
-  return `<div class="filtros"><label class="grow">Buscar em tudo<input type="search" value="${esc(f.q)}" onchange="F.au.q=this.value;rv()" placeholder="inclusive nos dados de cada registro"></label>${filtroDatas('au')}${filtroPessoa('au', DB.users, true)}
-    <label>Área<select onchange="F.au.mod=this.value;rv()"><option value="">Todas</option>${opts(Object.entries(MOD_NOME), f.mod)}</select></label></div>
+  return filtros + `
     <div class="stats">
       <div class="stat"><span>Registros</span><b>${l.length}</b><small>no filtro</small></div>
       <div class="stat"><span>Logins</span><b>${n(['Login'])}</b></div>
@@ -986,61 +1293,77 @@ VIEWS.auditoria = () => {
 };
 function verLog(id) {
   const e = DB.log.find(x => x.id === id); if (!e) return;
-  modal(esc(e.acao), `<div class="kv"><span>Quando</span><b>${dts(e.ts)}</b><span>Quem</span><b>${esc(e.un)}</b><span>Área</span><b>${MOD_NOME[e.modulo] || e.modulo}</b><span>Detalhe</span><b>${esc(e.detalhe)}</b><span>Selo</span><b class="aud-tag">${e.h}</b></div>${e.dados ? `<pre>${esc(JSON.stringify(e.dados, null, 2))}</pre>` : '<p class="mu">Sem dados extras.</p>'}`);
+  modal(esc(e.acao), `<div class="kv"><span>Quando</span><b>${dts(e.ts)}</b><span>Quem</span><b>${esc(e.un)}</b><span>Área</span><b>${MOD_NOME[e.modulo] || e.modulo}</b><span>Detalhe</span><b>${esc(e.detalhe)}</b><span>Registro nº</span><b>${e.n || '—'}</b><span>Selo</span><b class="aud-tag">${e.h}</b></div>${e.dados ? `<pre>${esc(JSON.stringify(e.dados, null, 2))}</pre>` : '<p class="mu">Sem dados extras.</p>'}`);
 }
 function verificarLog() {
-  const ruins = [];
-  DB.log.forEach((e, i) => { if (logHash(e) !== e.h || (i > 0 && e.p !== DB.log[i - 1].h)) ruins.push(e); });
-  log('sistema', 'Integridade verificada', ruins.length ? `${ruins.length} registro(s) com problema` : `${DB.log.length} registros íntegros`); save();
-  if (!ruins.length) modal('Log íntegro', `<p>Os <b>${DB.log.length - 1}</b> registros conferem: nenhum foi alterado ou apagado fora da limpeza automática.</p>`);
-  else modal('Atenção', `<div class="aviso r">${ruins.length} registro(s) foram alterados por fora do sistema.</div>${ruins.slice(0, 20).map(e => `<p>${dts(e.ts)} · ${esc(e.un)} · ${esc(e.acao)}</p>`).join('')}`);
-  rv();
+  const fazer = () => {
+    const l = DB.log.slice().sort((a, b) => (a.n || 0) - (b.n || 0));
+    const { ruins, faltam } = verificaCadeia(l);
+    log('sistema', 'Integridade verificada', ruins.length || faltam ? `${ruins.length} alterado(s), ${faltam} faltando` : `${l.length} registros íntegros`); save();
+    if (!ruins.length && !faltam) modal('Log íntegro', `<p>Os <b>${l.length}</b> registros conferem: nenhum foi alterado nem apagado fora da limpeza automática.</p>`);
+    else modal('Atenção', `<div class="aviso r">${ruins.length ? ruins.length + ' registro(s) alterado(s) por fora do sistema. ' : ''}${faltam ? faltam + ' registro(s) faltando no meio da sequência.' : ''}</div>${ruins.slice(0, 20).map(e => `<p>${dts(e.ts)} · ${esc(e.un)} · ${esc(e.acao)}</p>`).join('')}`);
+    rv();
+  };
+  if (MODO === 'nuvem') { toast('Buscando o log completo…'); buscarAntigos(0, ['log']).then(fazer, () => toast('Não consegui buscar o log completo.', 'err')); }
+  else fazer();
 }
 function exportLog() {
-  csv(`auditoria-${isoD(Date.now())}.csv`, [['Data/hora', 'Pessoa', 'Área', 'Ação', 'Detalhe', 'Dados', 'Selo']].concat(AUD.map(e => [dts(e.ts), e.un, MOD_NOME[e.modulo] || e.modulo, e.acao, e.detalhe, e.dados ? JSON.stringify(e.dados) : '', e.h])));
+  csv(`auditoria-${isoD(Date.now())}.csv`, [['Nº', 'Data/hora', 'Pessoa', 'Área', 'Ação', 'Detalhe', 'Dados', 'Selo']].concat(AUD.map(e => [e.n || '', dts(e.ts), e.un, MOD_NOME[e.modulo] || e.modulo, e.acao, e.detalhe, e.dados ? JSON.stringify(e.dados) : '', e.h])));
   log('sistema', 'Auditoria exportada', `${AUD.length} registros`); save();
 }
 
-/* ================= SISTEMA (só o dono) ================= */
+/* ================= SISTEMA (controle total) ================= */
 VIEWS.sistema = () => {
-  const c = DB.config, tam = new Blob([localStorage.getItem(KEY) || '']).size / 1024;
-  return `${DB.demo ? `<div class="card destaque"><h3>Modo demonstração</h3><p class="mu" style="margin-bottom:12px">Os dados são fictícios. Quando quiser usar de verdade, apague tudo e cadastre o dono.</p><button class="btn r w100" onclick="zerarTudo()">Apagar a demonstração e começar do zero</button></div>` : ''}
+  const c = DB.config, nuvem = MODO === 'nuvem';
+  const tam = nuvem ? 0 : new Blob([localStorage.getItem(KEY) || '']).size / 1024;
+  return `${DB.demo ? `<div class="card destaque"><h3>Modo demonstração</h3><p class="mu" style="margin-bottom:12px">Os dados são fictícios e ficam só neste aparelho.${NUVEM_OK ? ' Ao sair, o celular volta para a base da oficina.' : ''}</p><button class="btn r w100" onclick="zerarTudo()">${NUVEM_OK ? 'Sair da demonstração' : 'Apagar a demonstração e começar do zero'}</button></div>` : ''}
+  ${nuvem ? `<div class="card destaque"><h3>Base na nuvem</h3><p class="mu" style="margin-bottom:8px">Todos os celulares ativados usam a mesma base (Firebase · ${esc(CFG.projectId)}).${FB.auth.currentUser ? ' Conta da loja: ' + esc(FB.auth.currentUser.email || '') + '.' : ''}</p>
+    <p class="mu small" style="margin-bottom:12px">Neste celular estão carregados os registros desde ${new Date(DESDE).toLocaleDateString('pt-BR')}; períodos mais antigos são buscados quando você filtra. Sem internet dá para consultar, mas nada é gravado.</p>
+    <button class="btn r w100" onclick="desativarAparelho()">Desativar este celular</button>
+    <p class="mu small" style="margin-top:10px">Perdeu um celular? Troque a senha da conta da loja no Firebase: todos os aparelhos vão precisar ser ativados de novo.</p></div>` : ''}
   <div class="grid2">
   <div class="card"><h3>Configurações</h3>
-    <div class="row"><label>Guardar histórico por (dias)<input id="cf_ret" type="number" inputmode="numeric" min="30" max="3650" value="${c.retencaoDias}"></label><label>Sessão dura (horas)<input id="cf_ses" type="number" inputmode="decimal" min="0.5" max="12" step="0.5" value="${c.sessaoHoras}"></label></div>
+    <div class="row"><label>Guardar histórico por (dias)<input id="cf_ret" type="number" inputmode="numeric" min="${nuvem ? 365 : 30}" max="3650" value="${c.retencaoDias}"></label><label>Sessão dura (horas)<input id="cf_ses" type="number" inputmode="decimal" min="0.5" max="12" step="0.5" value="${c.sessaoHoras}"></label></div>
     <label>Nome no comprovante<input id="cf_loja" value="${esc(c.loja)}"></label>
     <label>Endereço / telefone no comprovante<input id="cf_end" value="${esc(c.endereco)}"></label>
     <label>Mensagem no rodapé<input id="cf_rod" value="${esc(c.rodape)}"></label>
     <button class="btn y w100" onclick="salvarConfig()">Salvar configurações</button></div>
   <div class="card"><h3>Backup</h3>
-    <p class="mu" style="margin-bottom:12px">Os dados ficam guardados neste aparelho. Baixe um backup toda semana e guarde num lugar seguro (pasta da nuvem da empresa, por exemplo). ${c.ultimoBackup ? `Último: ${dt(c.ultimoBackup)}.` : 'Nenhum backup feito ainda.'}</p>
+    <p class="mu" style="margin-bottom:12px">${nuvem ? 'A base fica no Firebase, mas vale guardar uma cópia por mês.' : 'Os dados ficam guardados neste aparelho. Baixe um backup toda semana.'} Guarde o arquivo num lugar seguro. ${c.ultimoBackup ? `Último: ${dt(c.ultimoBackup)}.` : 'Nenhum backup feito ainda.'}</p>
     <button class="btn y w100" onclick="backup()">Baixar backup agora</button>
-    <label class="btn w100" style="margin-top:10px;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tx)">Restaurar um backup<input type="file" accept=".json,application/json" onchange="restaurar(this)" hidden></label>
-    <p class="mu small">Armazenamento usado: ${tam.toFixed(0)} KB de cerca de 5.000 KB · ${DB.log.length} registros no log · ${DB.atendimentos.length} atendimentos.</p></div>
+    ${nuvem ? '<p class="mu small" style="margin-top:10px">Na nuvem, a restauração de backup não é feita pelo celular, para ninguém sobrescrever a base de todos sem querer.</p>'
+      : `<label class="btn w100" style="margin-top:10px;text-transform:none;letter-spacing:0;font-size:15px;color:var(--tx)">Restaurar um backup<input type="file" accept=".json,application/json" onchange="restaurar(this)" hidden></label>
+    <p class="mu small">Armazenamento usado: ${tam.toFixed(0)} KB de cerca de 5.000 KB · ${DB.log.length} registros no log · ${DB.atendimentos.length} atendimentos.</p>`}</div>
   </div>`;
 };
 function salvarConfig() {
+  const nuvem = MODO === 'nuvem', min = nuvem ? 365 : 30;
   const ret = parseInt(val('cf_ret'), 10), ses = parseFloat(val('cf_ses').replace(',', '.'));
-  if (!(ret >= 30 && ret <= 3650)) return toast('O histórico precisa ficar entre 30 e 3650 dias.', 'err');
+  if (!(ret >= min && ret <= 3650)) return toast(`O histórico precisa ficar entre ${min} e 3650 dias.`, 'err');
   if (!(ses >= 0.5 && ses <= 12)) return toast('A sessão precisa ficar entre 0,5 e 12 horas.', 'err');
-  const aplicar = () => {
+  const aplicarCfg = () => {
     const antes = { ...DB.config };
     Object.assign(DB.config, { retencaoDias: ret, sessaoHoras: ses, loja: val('cf_loja') || 'Paulinho Borracharia', endereco: val('cf_end'), rodape: val('cf_rod') });
     log('sistema', 'Configuração alterada', 'Parâmetros do sistema atualizados', { antes, depois: DB.config });
-    save(); limpeza(); toast('Configurações salvas.'); rv();
+    save().then(ok => { if (!ok) return; toast('Configurações salvas.'); if (nuvem) limpezaNuvem(true); else limpeza(); rv(); });
   };
-  if (ret < DB.config.retencaoDias) confirma(`Registros com mais de <b>${ret} dias</b> serão apagados agora. Continuar?`, aplicar, 'Continuar', 'r');
-  else aplicar();
+  if (ret < DB.config.retencaoDias) confirma(`Registros com mais de <b>${ret} dias</b> serão apagados. Continuar?`, aplicarCfg, 'Continuar', 'r');
+  else aplicarCfg();
 }
 function backup() {
   if (!isAdm()) return;
-  DB.config.ultimoBackup = Date.now();
-  log('sistema', 'Backup baixado', 'Cópia completa dos dados');
-  save();
-  baixar(`paulinho-borracharia-backup-${isoD(Date.now())}.json`, JSON.stringify(DB), 'application/json');
-  rv();
+  const baixa = () => {
+    DB.config.ultimoBackup = Date.now();
+    log('sistema', 'Backup baixado', 'Cópia completa dos dados');
+    save();
+    baixar(`paulinho-borracharia-backup-${isoD(Date.now())}.json`, JSON.stringify(DB), 'application/json');
+    rv();
+  };
+  if (MODO === 'nuvem') { toast('Juntando todos os registros da base…'); buscarAntigos(0, JANELA).then(() => { DESDE = 0; baixa(); }, () => toast('Não consegui baixar tudo. Confira a internet.', 'err')); }
+  else baixa();
 }
 function restaurar(input) {
+  if (MODO === 'nuvem') return;
   const arq = input.files[0]; input.value = ''; if (!arq) return;
   const rd = new FileReader();
   rd.onload = () => {
@@ -1060,21 +1383,23 @@ function restaurar(input) {
   rd.readAsText(arq);
 }
 function zerarTudo() {
-  confirma('Apagar <b>todos</b> os dados deste aparelho e começar do zero?', () => {
-    localStorage.removeItem(KEY); localStorage.removeItem(SKEY); localStorage.removeItem(LKEY);
+  confirma(NUVEM_OK ? 'Sair da demonstração? Os dados fictícios deste aparelho serão apagados.' : 'Apagar <b>todos</b> os dados deste aparelho e começar do zero?', () => {
+    [KEY, SKEY, LKEY, MKEY].forEach(k => localStorage.removeItem(k));
+    if (NUVEM_OK) return location.reload();
     DB = novoDB(); ME = null; telaSetup();
-  }, 'Apagar tudo', 'r');
+  }, NUVEM_OK ? 'Sair da demonstração' : 'Apagar tudo', 'r');
 }
 
-/* ================= DEMONSTRAÇÃO ================= */
+/* ================= DEMONSTRAÇÃO (sempre só no aparelho) ================= */
 function carregarDemo() {
-  DB = novoDB(); DB.demo = true;
+  if (MODO === 'nuvem') { localStorage.setItem(MKEY, 'local'); MODO = 'local'; desligarNuvem(); if (AUTH_OFF) { AUTH_OFF(); AUTH_OFF = null; } }
+  DB = novoDB(); DB.demo = true; ME = null;
   const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
   const hoje = dia0(), H = 36e5, MIN = 6e4;
   FAKE_TS = hoje - 15 * 864e5 + 7 * H;
   const mk = (nome, role, cod) => { const u = novoUser(nome, role, cod); u.criadoPor = 'Demonstração'; DB.users.push(u); return u; };
-  const dono = mk('Paulinho Souza', 'adm', '111111'), ger = mk('Rita Andrade', 'ger', '222222'), joca = mk('Joca Lima', 'func', '333333'), biel = mk('Biel Santos', 'func', '444444');
-  log('sistema', 'Sistema iniciado', 'Demonstração com dados fictícios', null, dono);
+  const ger = mk('Paulinho Souza', 'adm', '111111'), joca = mk('Joca Lima', 'func', '222222'), biel = mk('Biel Santos', 'func', '333333');
+  log('sistema', 'Sistema iniciado', 'Demonstração com dados fictícios', null, ger);
   const P = (nome, cat, cod, qtd, min, custo, preco) => { const p = { id: uid(), nome, cat, cod, un: 'un', qtd, min, custo, preco, ativo: true, criadoEm: agora() }; DB.produtos.push(p); DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: nome, tipo: 'Entrada', qtd, saldo: qtd, obs: 'Estoque inicial' }); log('estoque', 'Produto cadastrado', `${nome} · ${qtd} un`, null, ger); return p; };
   const prods = [
     P('Pneu 175/70 R13', 'Pneu novo', 'Aro 13', 12, 4, 210, 289), P('Pneu 185/65 R15', 'Pneu novo', 'Aro 15', 9, 4, 290, 389),
@@ -1153,6 +1478,7 @@ document.addEventListener('keydown', e => {
   if ($('.pad')) { if (/^\d$/.test(e.key)) tecla(e.key); else if (e.key === 'Backspace') tecla('B'); else if (e.key === 'Escape') tecla('C'); }
 });
 window.addEventListener('storage', e => {
+  if (MODO !== 'local') return;
   if (e.key === KEY) {
     load();
     if (ME) {
@@ -1162,9 +1488,12 @@ window.addEventListener('storage', e => {
     }
   } else if (e.key === SKEY && ME && !sessaoValida()) telaLogin();
 });
+window.addEventListener('online', rede);
+window.addEventListener('offline', rede);
 setInterval(tick, 30000);
 
 (function boot() {
+  if (MODO === 'nuvem') return bootNuvem();
   load();
   limpeza();
   if (!DB.users.length) return telaSetup();

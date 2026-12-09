@@ -314,3 +314,11 @@ label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--y)}
   .tbl td.acoes .btn{margin-left:4px}
   .tbl tr.click:hover td{background:#202020}
 }
+
+/* ---------- nuvem ---------- */
+.gira{animation:gira 1.4s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.net{width:10px;height:10px;border-radius:50%;background:var(--g);flex:none;box-shadow:0 0 0 3px rgba(63,174,100,.18)}
+.net.off{background:var(--r);box-shadow:0 0 0 3px rgba(227,23,10,.2)}
+.net.sync{background:var(--y);box-shadow:0 0 0 3px rgba(255,194,14,.2);animation:pisca .8s ease-in-out infinite alternate}
+@keyframes pisca{to{opacity:.35}}

@@ -1,0 +1,26 @@
+rules_version = '2';
+
+// Regras do Firestore da Paulinho Borracharia.
+// Troque EMAIL_DA_LOJA pelo e-mail da conta da loja (em letras minúsculas)
+// e cole tudo em: Firebase > Firestore Database > Regras > Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function daLoja() {
+      return request.auth != null && request.auth.token.email == 'EMAIL_DA_LOJA';
+    }
+
+    // Tudo da oficina: só os celulares ativados com a conta da loja.
+    match /lojas/{loja}/{colecao}/{id} {
+      allow read: if daLoja();
+      allow create, update: if daLoja() && colecao != 'log';
+      allow delete: if daLoja() && colecao != 'log' && colecao != 'users';
+    }
+
+    // Log de auditoria: só acrescenta. Ninguém altera, e só some depois de 1 ano.
+    match /lojas/{loja}/log/{id} {
+      allow create: if daLoja();
+      allow delete: if daLoja() && resource.data.ts < request.time.toMillis() - 365 * 86400000;
+    }
+  }
+}
