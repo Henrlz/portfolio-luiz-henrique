@@ -1440,7 +1440,7 @@ function exportLog() {
 VIEWS.sistema = () => {
   const c = DB.config, nuvem = MODO === 'nuvem';
   const tam = nuvem ? 0 : new Blob([localStorage.getItem(KEY) || '']).size / 1024;
-  return `${DB.demo ? `<div class="card destaque"><h3>Modo demonstração</h3><p class="mu" style="margin-bottom:12px">Os dados são fictícios e ficam só neste aparelho.${NUVEM_OK ? ' Ao sair, o celular volta para a base da oficina.' : ''}</p><button class="btn r w100" onclick="zerarTudo()">${NUVEM_OK ? 'Sair da demonstração' : 'Apagar a demonstração e começar do zero'}</button></div>` : ''}
+  return `${DB.demo || (NUVEM_OK && MODO === 'local') ? `<div class="card destaque"><h3>${DB.demo ? 'Modo demonstração' : 'Prévia neste aparelho'}</h3><p class="mu" style="margin-bottom:12px">${DB.demo ? 'Os dados são fictícios e ficam só neste aparelho.' : 'Os dados desta prévia ficam só neste aparelho.'}${NUVEM_OK ? ' Ao sair, o celular volta para a base da oficina.' : ''}</p><button class="btn r w100" onclick="zerarTudo()">${NUVEM_OK ? 'Sair e voltar à base da oficina' : 'Apagar a demonstração e começar do zero'}</button></div>` : ''}
   ${nuvem ? `<div class="card destaque"><h3>Base na nuvem</h3><p class="mu" style="margin-bottom:8px">Todos os celulares ativados usam a mesma base (Firebase · ${esc(CFG.projectId)}).${FB.auth.currentUser ? ' Conta da loja: ' + esc(FB.auth.currentUser.email || '') + '.' : ''}</p>
     <p class="mu small" style="margin-bottom:12px">Neste celular estão carregados os registros desde ${new Date(DESDE).toLocaleDateString('pt-BR')}; períodos mais antigos são buscados quando você filtra. Sem internet dá para consultar, mas nada é gravado.</p>
     <button class="btn r w100" onclick="desativarAparelho()">Desativar este celular</button>
@@ -1507,11 +1507,11 @@ function restaurar(input) {
   rd.readAsText(arq);
 }
 function zerarTudo() {
-  confirma(NUVEM_OK ? 'Sair da demonstração? Os dados fictícios deste aparelho serão apagados.' : 'Apagar <b>todos</b> os dados deste aparelho e começar do zero?', () => {
+  confirma(NUVEM_OK ? `Sair ${DB.demo ? 'da demonstração' : 'da prévia'}? Os dados deste aparelho serão apagados e ele volta para a base da oficina.` : 'Apagar <b>todos</b> os dados deste aparelho e começar do zero?', () => {
     [KEY, SKEY, LKEY, MKEY].forEach(k => localStorage.removeItem(k));
     if (NUVEM_OK) return location.reload();
     DB = novoDB(); ME = null; telaSetup();
-  }, NUVEM_OK ? 'Sair da demonstração' : 'Apagar tudo', 'r');
+  }, NUVEM_OK ? 'Sair e voltar à base' : 'Apagar tudo', 'r');
 }
 
 /* ================= DEMONSTRAÇÃO (sempre só no aparelho) ================= */
