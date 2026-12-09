@@ -322,3 +322,20 @@ label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .net.off{background:var(--r);box-shadow:0 0 0 3px rgba(227,23,10,.2)}
 .net.sync{background:var(--y);box-shadow:0 0 0 3px rgba(255,194,14,.2);animation:pisca .8s ease-in-out infinite alternate}
 @keyframes pisca{to{opacity:.35}}
+
+/* ---------- fotos da equipe ---------- */
+.av{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:50%;object-fit:cover;background:var(--y);color:#111;font-family:var(--cond);font-weight:700;letter-spacing:.02em;line-height:1;box-shadow:0 0 0 2px #0b0b0b,0 0 0 3.5px var(--y);vertical-align:middle}
+.avbtn{background:none;border:0;padding:0;cursor:pointer;border-radius:50%;display:inline-flex;flex:none}
+.avbtn:active{transform:scale(.94)}
+.quem .btn.link{display:inline-block;width:auto;color:var(--y);padding:4px 0 0;min-height:0;font-size:13.5px}
+.pess{display:inline-flex;align-items:center;gap:12px}
+.foto-ed{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 0 2px}
+.foto-ed .av{box-shadow:0 0 0 3px #1b1b1b,0 0 0 6px var(--y)}
+.splash .av.grande{box-shadow:0 0 0 5px #0d0d0d,0 0 0 9px var(--y),0 0 0 13px #0d0d0d,0 0 0 15px var(--r);animation:chega .6s cubic-bezier(.2,.8,.3,1.25) both}
+@keyframes chega{from{opacity:0;transform:scale(.6) rotate(-8deg)}to{opacity:1;transform:none}}
+.side .foot{display:flex;align-items:center;gap:12px}
+
+/* ---------- logo da oficina nas telas de entrada ---------- */
+.marca{display:block;width:100%;max-width:300px;height:auto;aspect-ratio:760/506;margin:0 auto -4px;mix-blend-mode:lighten}
+@media (max-height:700px){.marca{max-width:230px}}
+.lbox .pneu.gira{margin:4px auto 0}

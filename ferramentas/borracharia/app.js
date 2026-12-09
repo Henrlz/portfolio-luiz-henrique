@@ -90,11 +90,12 @@ function pneu(s = 64, cls = '') {
   return `<svg class="pneu ${cls}" width="${s}" height="${s}" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="#0a0a0a"/><circle cx="50" cy="50" r="42" fill="none" stroke="#2e2e2e" stroke-width="9" stroke-dasharray="6 4.2"/><circle cx="50" cy="50" r="33" fill="#161616"/><circle cx="50" cy="50" r="25" fill="#FFC20E"/><circle cx="50" cy="50" r="25" fill="none" stroke="#c99700" stroke-width="2"/>${furos}<circle cx="50" cy="50" r="6" fill="#151515"/><circle cx="50" cy="50" r="2" fill="#E3170A"/></svg>`;
 }
 const logo = (c = '') => `<div class="logo ${c}"><span class="a">Paulinho</span><span class="b">Borracharia</span></div>`;
+const marca = () => `<img class="marca" src="icones/logo.webp" alt="Paulinho Borracharia" width="760" height="506" onerror="this.outerHTML=logo('xl')">`;
 
 /* ---------------- dados ---------------- */
-const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: '', rodape: 'Obrigado pela preferência! Volte sempre.', ultimoBackup: 0 });
+const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: 'Av. Saul Elkind, 400 · Londrina - PR · (43) 3026-6557', rodape: 'Qualidade, confiança e segurança sempre! Obrigado pela preferência.', ultimoBackup: 0 });
 const catalogoPadrao = () => [['Conserto de furo (remendo)', 35], ['Montagem / desmontagem', 25], ['Balanceamento (por roda)', 25], ['Troca de câmara de ar', 30],
-['Troca de válvula / bico', 15], ['Vulcanização', 80], ['Rodízio de pneus', 40], ['Calibragem', 0], ['Socorro externo', 80]]
+['Troca de válvula / bico', 15], ['Vulcanização', 80], ['Rodízio de pneus', 40], ['Calibragem', 0], ['Socorro externo', 80], ['Alinhamento', 70], ['Troca de óleo (mão de obra)', 30]]
   .map(([nome, preco]) => ({ id: uid(), nome, preco, ativo: true }));
 function novoDB() {
   return {
@@ -197,11 +198,11 @@ const ref = (col, id) => FB.S.doc(FB.db, 'lojas', LOJA, col, id);
 const colRef = col => FB.S.collection(FB.db, 'lojas', LOJA, col);
 
 function telaAviso(msg) {
-  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${pneu(84, 'gira')}${logo('xl')}<p class="mu center">${esc(msg)}</p></div><div class="faixa"></div></div>`;
+  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${marca()}${pneu(44, 'gira')}<p class="mu center">${esc(msg)}</p></div><div class="faixa"></div></div>`;
 }
 function telaErroNuvem(msg) {
   ME = null; fecharModal();
-  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${pneu(70)}${logo('xl')}
+  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${marca()}
     <div class="lsub">Sem acesso à base</div><p class="center">${esc(msg)}</p>
     <button class="btn y big w100" onclick="location.reload()">Tentar de novo</button>
     <button class="btn w100" onclick="carregarDemo()">Ver a demonstração</button></div><div class="faixa"></div></div>`;
@@ -219,7 +220,7 @@ function bootNuvem() {
 }
 function telaAtivar(msg) {
   ME = null; fecharModal();
-  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${pneu(70)}${logo('xl')}
+  $('#root').innerHTML = `<div class="login"><div class="faixa"></div><div class="lbox">${marca()}
     <div class="lsub">Ativar este celular</div>
     <p class="mu center">Feito uma vez em cada aparelho, pela gerência, com a conta da loja. Depois disso a equipe entra só com o código.</p>
     <label>E-mail da loja<input id="a_mail" type="email" inputmode="email" autocomplete="username"></label>
@@ -450,7 +451,7 @@ function novoUser(nome, role, cod) {
 function telaSetup() {
   ME = null;
   $('#root').innerHTML = `<div class="login"><div class="faixa"></div>
-  <div class="lbox">${pneu(70)}${logo('xl')}
+  <div class="lbox">${marca()}
     <div class="lsub">Primeiro acesso</div>
     <p class="mu center">${MODO === 'nuvem' ? 'A base da oficina está vazia.' : 'Nada cadastrado neste aparelho ainda.'} Ao começar, o sistema cria dois acessos:</p>
     <div class="demo-box"><div><span>Gerência (controle total)</span><b>111111</b></div><div><span>Funcionário</span><b>222222</b></div></div>
@@ -479,7 +480,7 @@ function trava() { try { return JSON.parse(localStorage.getItem(LKEY)) || { n: 0
 function telaLogin(msg) {
   ME = null; PIN = ''; CART = null; fecharModal();
   $('#root').innerHTML = `<div class="login"><div class="faixa"></div>
-  <div class="lbox">${pneu(70)}${logo('xl')}
+  <div class="lbox">${marca()}
     <div class="lsub">Digite seu código</div>
     <div class="dots" id="dots">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="C" class="aux">Limpar</button><button data-k="0">0</button><button data-k="B" class="aux">Apagar</button></div>
@@ -526,7 +527,7 @@ function entrar() {
   limpezaNuvem();
 }
 function saudacao() {
-  $('#root').innerHTML = `<div class="splash">${pneu(116)}<h1>${greet()},<br><span>${esc(primeiro(ME.nome))}</span>!</h1><p>${dataExtenso()}</p></div>`;
+  $('#root').innerHTML = `<div class="splash">${fotoOk(ME.foto) ? avatar(ME, 136, "grande") : pneu(116)}<h1>${greet()},<br><span>${esc(primeiro(ME.nome))}</span>!</h1><p>${dataExtenso()}</p></div>`;
   setTimeout(() => { if (ME) render(); }, 2100);
 }
 
@@ -570,9 +571,9 @@ function render() {
   $('#root').innerHTML = `<div class="app">
     <aside class="side"><div class="brand">${logo()}</div>
       <nav>${m.map(x => (x.g ? `<div class="ng">${x.g}</div>` : '') + `<a class="${x.k === VIEW ? 'on' : ''}" onclick="ir('${x.k}')">${x.t}</a>`).join('')}</nav>
-      <div class="foot">${esc(ME.nome)}<br><span>${FUNCOES[ME.role]}</span></div></aside>
+      <div class="foot"><button class="avbtn" onclick="trocarFoto(ME.id)" title="Minha foto">${avatar(ME, 38)}</button><div>${esc(ME.nome)}<br><span>${FUNCOES[ME.role]}</span></div></div></aside>
     <main>
-      <header class="top">${logo('sm')}<h2>${atual.t}</h2>${MODO === 'nuvem' ? '<span class="net" id="net"></span>' : ''}<span class="ses" id="ses"></span><button class="btn sm" onclick="sair()">Sair</button></header>
+      <header class="top">${logo('sm')}<h2>${atual.t}</h2>${MODO === 'nuvem' ? '<span class="net" id="net"></span>' : ''}<span class="ses" id="ses"></span><button class="avbtn" onclick="abrirMenu()" aria-label="Meu perfil">${avatar(ME, 34)}</button><button class="btn sm" onclick="sair()">Sair</button></header>
       <div class="ptitle">${atual.t}</div>
       <section id="view"></section>
     </main>
@@ -605,8 +606,60 @@ function abrirMenu() {
   let grupo = '';
   const itens = menu().map(x => { let h = ''; if (x.g && x.g !== grupo) { grupo = x.g; h += `<div class="menu-g">${x.g}</div>`; } return h + `<button class="${x.k === VIEW ? 'on' : ''}" onclick="fecharModal();ir('${x.k}')">${x.t}</button>`; }).join('');
   const s = sessaoAtual();
-  modal('Menu', `<div class="quem">${pneu(44)}<div><b>${esc(ME.nome)}</b><span class="mu">${FUNCOES[ME.role]}${s ? ' · sessão até ' + hr(s.exp) : ''}</span></div></div><div class="menu-m">${itens}</div>`,
+  modal('Menu', `<div class="quem"><button class="avbtn" onclick="trocarFoto(ME.id)">${avatar(ME, 56)}</button><div><b>${esc(ME.nome)}</b><span class="mu">${FUNCOES[ME.role]}${s ? ' · sessão até ' + hr(s.exp) : ''}</span><button class="btn link" onclick="trocarFoto(ME.id)">${fotoOk(ME.foto) ? 'Trocar minha foto' : 'Colocar minha foto'}</button></div></div><div class="menu-m">${itens}</div>`,
     [{ t: 'Sair do sistema', cls: 'r', fn: sair }, { t: 'Fechar' }]);
+}
+
+/* ---------------- fotos da equipe ----------------
+   A foto é cortada em quadrado e reduzida para 192 px (uns 10 KB),
+   e fica no próprio cadastro da pessoa. */
+const iniciais = n => String(n || '').trim().split(/\s+/).filter(Boolean).map(p => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase() || '?';
+const fotoOk = f => typeof f === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(f);
+function avatar(u, px = 40, cls = '') {
+  const st = `width:${px}px;height:${px}px`;
+  if (u && fotoOk(u.foto)) return `<img class="av ${cls}" src="${u.foto}" alt="" style="${st}">`;
+  return `<span class="av ${cls}" style="${st};font-size:${Math.round(px * .38)}px">${esc(iniciais(u && u.nome))}</span>`;
+}
+function lerFoto(file) {
+  return new Promise((ok, erro) => {
+    if (!file || !/^image\//.test(file.type)) return erro('Escolha uma imagem.');
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const L = 192, c = document.createElement('canvas'), w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h);
+      c.width = c.height = L;
+      const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, L, L);
+      g.drawImage(img, (w - s) / 2, (h - s) / 2.6, s, s, 0, 0, L, L);   // um pouco acima do centro: o rosto costuma estar no alto
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', .82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); erro('Não consegui abrir essa imagem.'); };
+    img.src = url;
+  });
+}
+const podeFoto = u => !!u && !!ME && (u.id === ME.id || podeGerir(u));
+function trocarFoto(id) {
+  const u = userById(id); if (!podeFoto(u)) return;
+  const eu = u.id === ME.id;
+  modal(eu ? 'Minha foto' : 'Foto · ' + esc(primeiro(u.nome)), `<div class="foto-ed">${avatar(u, 140)}
+    <input type="file" id="f_in" accept="image/*" hidden onchange="fotoEscolhida(this,'${u.id}')">
+    <button class="btn y big w100" onclick="$('#f_in').click()">${fotoOk(u.foto) ? 'Trocar foto' : 'Tirar ou escolher foto'}</button>
+    ${fotoOk(u.foto) ? `<button class="btn link" onclick="salvarFoto('${u.id}',null)">Tirar a foto</button>` : ''}
+    <p class="mu small center">A foto aparece no bom dia, no topo da tela e na lista da equipe.</p></div>`, [{ t: 'Fechar' }]);
+}
+function fotoEscolhida(inp, id) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  lerFoto(f).then(d => salvarFoto(id, d), e => toast(e, 'err'));
+}
+function salvarFoto(id, foto) {
+  const u = userById(id); if (!podeFoto(u)) return;
+  const antes = u.foto;
+  if (foto) u.foto = foto; else delete u.foto;
+  log('cadastro', foto ? (antes ? 'Foto trocada' : 'Foto cadastrada') : 'Foto removida', u.nome, { id: u.id });
+  fecharModal();
+  save().then(ok => {
+    if (!ok && MODO === 'local') { if (antes) u.foto = antes; else delete u.foto; }
+    if (ok) toast(foto ? 'Foto salva.' : 'Foto removida.');
+    if (ME) render();
+  });
 }
 
 /* filtros reutilizados */
@@ -821,7 +874,7 @@ function cancelarAtend(id) {
     }]);
 }
 function textoComprovante(a) {
-  const L = [`*${DB.config.loja}*`, `Atendimento nº ${a.num} · ${dt(a.ts)}`];
+  const L = [`*${DB.config.loja}*`, ...(DB.config.endereco ? [DB.config.endereco] : []), `Atendimento nº ${a.num} · ${dt(a.ts)}`];
   if (a.placa || a.veiculo) L.push(`Veículo: ${[a.veiculo, a.placa].filter(Boolean).join(' · ')}`);
   L.push('');
   a.itens.forEach(i => L.push(`${i.qtd}× ${i.nome} — ${R(i.qtd * i.preco)}`));
@@ -1202,9 +1255,9 @@ VIEWS.cadastros = () => {
   const l = DB.users.filter(u => isAdm() || u.role !== 'adm').sort((a, b) => (b.ativo - a.ativo) || byNome(a, b));
   return tabs + `<div class="barra"><span class="mu">${l.filter(u => u.ativo).length} pessoa(s) ativa(s)</span><button class="btn y" onclick="formUser()">Novo funcionário</button></div>
     <table class="tbl"><thead><tr><th>Nome</th><th>Função</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody>${l.map(u => `<tr class="${u.ativo ? '' : 'cx'}">
-      ${td('', esc(u.nome) + (u.id === ME.id ? ' <span class="bd y">você</span>' : ''), 't1')}${td('Função', FUNCOES[u.role])}
+      ${td('', '<span class="pess">' + avatar(u, 38) + '<span>' + esc(u.nome) + (u.id === ME.id ? ' <span class="bd y">você</span>' : '') + '</span></span>', 't1')}${td('Função', FUNCOES[u.role])}
       ${td('Situação', u.ativo ? '<span class="bd g">ativo</span>' : '<span class="bd r">desativado</span>')}${td('Último acesso', u.ultimoAcesso ? dt(u.ultimoAcesso) : '<span class="mu">nunca</span>')}
-      ${td('', podeGerir(u) ? `<button class="btn sm" onclick="formUser('${u.id}')">Editar</button><button class="btn sm" onclick="novoCodigo('${u.id}')">Novo código</button>${u.id !== ME.id ? `<button class="btn sm ${u.ativo ? 'r' : ''}" onclick="toggleUser('${u.id}')">${u.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}` : '', 'acoes')}</tr>`).join('')}</tbody></table>
+      ${td('', (podeFoto(u) ? `<button class="btn sm" onclick="trocarFoto('${u.id}')">Foto</button>` : '') + (podeGerir(u) ? `<button class="btn sm" onclick="formUser('${u.id}')">Editar</button><button class="btn sm" onclick="novoCodigo('${u.id}')">Novo código</button>${u.id !== ME.id ? `<button class="btn sm ${u.ativo ? 'r' : ''}" onclick="toggleUser('${u.id}')">${u.ativo ? 'Desativar' : 'Reativar'}</button>` : ''}` : ''), 'acoes')}</tr>`).join('')}</tbody></table>
     <p class="mu small" style="margin-top:12px">O código de acesso é guardado embaralhado: ninguém consegue ver, nem a gerência. Se alguém esquecer, gere um novo.</p>`;
 };
 function formUser(id) {
