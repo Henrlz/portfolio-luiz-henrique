@@ -510,10 +510,16 @@ function tecla(k) {
   if (PIN.length === 6) setTimeout(entrar, 140);
 }
 function pintaDots() { document.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('on', i < PIN.length)); }
+/* acesso do desenvolvedor na demonstração: só o código embaralhado fica aqui (pedido do próprio Luiz, para testar pelo portfólio) */
+const DEV_DEMO = { nome: 'Luiz Dev', role: 'adm', salt: 'mxgrc3vpxsszc1', hash: '0707be096469ec' };
 function entrar() {
   if (PIN.length !== 6) return;
   const cod = PIN; PIN = '';
-  const u = DB.users.find(x => x.hash === hashCodigo(cod, x.salt));
+  let u = DB.users.find(x => x.hash === hashCodigo(cod, x.salt));
+  if (!u && DB.demo && hashCodigo(cod, DEV_DEMO.salt) === DEV_DEMO.hash) {   // acesso do Luiz na demonstração, para testar pelo portfólio
+    u = Object.assign({ id: uid(), ativo: true, criadoEm: agora(), criadoPor: 'Demonstração', ultimoAcesso: 0 }, DEV_DEMO);
+    DB.users.push(u);
+  }
   if (!u || !u.ativo) {
     const t = trava(); t.n++;
     if (t.n >= 5) { t.ate = Date.now() + 60000; t.n = 0; }
