@@ -4,8 +4,8 @@
    Dois perfis:
    - Administração (recepção): vê e agenda para todas, cadastra a
      equipe, os atendimentos e os pacotes, e cuida do caixa;
-   - Veterinária: vê a agenda de todas e agenda na própria (as
-     permissões extras ficam em Ajustes > Clínica).
+   - Veterinária: vê e organiza só a própria agenda (o caixa pode
+     ser liberado em Ajustes > Clínica).
    Os dados ficam no navegador (localStorage). A base compartilhada
    entre aparelhos entra quando o sistema for oficial.
    ============================================================= */
@@ -173,7 +173,8 @@ const pacote = id => byId(DB.pacotes, id);
 const vets = () => DB.users.filter(u => u.ativo && u.atende);
 const isAdm = () => !!ME && ME.role === 'adm';
 const podeCaixa = () => isAdm() || (!!ME && DB.config.vetCaixa);
-const podeAgendarPara = vid => isAdm() || DB.config.vetAgendaTodas || (!!ME && vid === ME.id);
+const podeAgendarPara = vid => isAdm() || (!!ME && vid === ME.id);
+const vetsVisiveis = () => isAdm() ? vets() : vets().filter(v => v.id === ME.id);   // veterinária só vê a própria agenda
 const vetsAgendaveis = () => vets().filter(v => podeAgendarPara(v.id));
 const ativoSt = a => a.status === 'agendado' || a.status === 'confirmado';
 
@@ -341,7 +342,7 @@ function resumoHoje(u) {
   const txt = n ? `${u.atende ? 'Você tem' : 'A clínica tem'} <b>${n} ${n === 1 ? 'atendimento' : 'atendimentos'}</b> hoje`
     : u.atende ? 'Sua agenda está livre hoje' : 'Nenhum atendimento marcado para hoje';
   const an = prox && animal(prox.animalId);
-  return txt + (an ? ` · próximo às <b>${hora(prox.inicio)}</b>: <span class="esp-in">${espIc(an.especie)}${esc(an.nome)}</span>` : '');
+  return txt + (an ? ` · próximo: <span class="esp-in">${espIc(an.especie)}${esc(an.nome)}</span> às <b>${hora(prox.inicio)}</b>` : '');
 }
 /* boas-vindas: bom dia / boa tarde / boa noite, com patinhas caminhando */
 function boasVindas(u) {
@@ -390,7 +391,7 @@ ACT.sair = sair;
    ============================================================= */
 VIEWS.agenda = () => {
   if (!AG.data) AG.data = dia0();
-  const vs = vets();
+  const vs = vetsVisiveis();
   if (!vs.length) return `<div class="cab-v"><h1>Agenda</h1></div><div class="card">${vazio(isAdm() ? 'Ninguém atende ainda. Cadastre as veterinárias em <b>Ajustes › Equipe</b>.' : 'Nenhuma veterinária cadastrada.')}</div>`;
   const most = vs.filter(v => !AG.ocultos.includes(v.id));
   const s0 = semana0(AG.data);
@@ -411,7 +412,7 @@ VIEWS.agenda = () => {
         ${vetsAgendaveis().length ? `<button class="btn" data-act="novoBloq">Bloquear</button><button class="btn pri" data-act="novoAg">${IC.mais}Agendar</button>` : ''}
       </div>
     </div>
-    <div class="chips">${vs.map(v => `<button class="chip ${AG.ocultos.includes(v.id) ? 'off' : ''}" data-act="agVet" data-id="${v.id}" style="--c:${v.cor}"><i></i>${esc(curto(v.nome))}</button>`).join('')}
+    <div class="chips">${vs.length < 2 ? '' : vs.map(v => `<button class="chip ${AG.ocultos.includes(v.id) ? 'off' : ''}" data-act="agVet" data-id="${v.id}" style="--c:${v.cor}"><i></i>${esc(curto(v.nome))}</button>`).join('')}
       <label class="chk mini"><input type="checkbox" data-change="agCancel" ${AG.cancel ? 'checked' : ''}> mostrar cancelados</label></div>
     ${most.length ? (AG.modo === 'dia' ? gradeDia(most) : gradeSemana(most)) : `<div class="card">${vazio('Escolha pelo menos uma veterinária acima.')}</div>`}`;
 };
@@ -1232,7 +1233,6 @@ VIEWS.ajustes = () => {
     <section class="card larga"><div class="cab-s"><h3>Clínica e permissões</h3><button class="btn sm" data-act="formClinica">Editar</button></div>
       <div class="kv">
         <div><span>Horário da agenda</span><b>${hm(c.abre * 60)} às ${hm(c.fecha * 60)}</b><small>${c.dias.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DIAS[d]).join(', ')}</small></div>
-        <div><span>Veterinária agenda para as outras</span><b>${sim(c.vetAgendaTodas)}</b></div>
         <div><span>Veterinária vê o caixa</span><b>${sim(c.vetCaixa)}</b></div>
         <div><span>Falta desconta do pacote</span><b>${c.faltaDesconta ? 'sim, por padrão' : 'pergunta na hora'}</b></div>
       </div>
@@ -1243,8 +1243,8 @@ VIEWS.ajustes = () => {
     </section>` : `
     <section class="card larga"><h3>O que você pode fazer</h3>
       <ul class="pontos">
-        <li>Ver a agenda de toda a equipe.</li>
-        <li>${c.vetAgendaTodas ? 'Agendar para qualquer veterinária.' : 'Agendar, remarcar e cancelar na sua agenda.'}</li>
+        <li>Ver e organizar a sua agenda (as agendas das outras ficam só com a administração).</li>
+        <li>Agendar, remarcar, cancelar e bloquear horários na sua agenda.</li>
         <li>Cadastrar pacientes, vender pacotes e anotar as sessões.</li>
         <li>${c.vetCaixa ? 'Ver e lançar no caixa.' : 'O caixa fica com a administração.'}</li>
       </ul>
@@ -1261,7 +1261,7 @@ ACT.formUser = id => {
       <label>Perfil<select name="role">${opts([['vet', 'Veterinária'], ['adm', 'Administração']], u ? u.role : 'vet')}</select></label>
       <label>${u ? 'Novo código (opcional)' : 'Código (6 números)'}<input name="cod" inputmode="numeric" pattern="\\d{6}" maxlength="6" ${u ? '' : 'required'} autocomplete="off"></label>
     </div>
-    <p class="mu small"><b>Veterinária</b>: vê a agenda de todas e agenda na própria. <b>Administração</b>: faz tudo, inclusive caixa e ajustes.</p>
+    <p class="mu small"><b>Veterinária</b>: vê e organiza só a própria agenda. <b>Administração</b>: faz tudo, inclusive caixa e ajustes.</p>
     <label class="chk"><input type="checkbox" name="atende" ${!u || u.atende ? 'checked' : ''}> Atende (aparece como coluna na agenda)</label>
     <div class="campo"><span>Cor na agenda</span><div class="cores">${CORES.map(c => `<label><input type="radio" name="cor" value="${c}" ${c === cor ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}</div></div>
     ${u && u.id !== ME.id ? `<label class="chk"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> Acesso ativo</label>` : ''}
@@ -1336,7 +1336,6 @@ ACT.formClinica = () => {
     </div>
     <div class="campo"><span>Dias de atendimento</span><div class="dias">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="dchip"><input type="checkbox" name="dia" value="${d}" ${c.dias.includes(d) ? 'checked' : ''}><span>${DIAS[d]}</span></label>`).join('')}</div></div>
     <h4>Permissões das veterinárias</h4>
-    <label class="chk"><input type="checkbox" name="vetAgendaTodas" ${c.vetAgendaTodas ? 'checked' : ''}> Podem agendar na agenda das outras</label>
     <label class="chk"><input type="checkbox" name="vetCaixa" ${c.vetCaixa ? 'checked' : ''}> Podem ver e lançar no caixa</label>
     <label class="chk"><input type="checkbox" name="faltaDesconta" ${c.faltaDesconta ? 'checked' : ''}> Falta desconta do pacote por padrão</label>
     <label>Mensagem de lembrete (WhatsApp)<textarea name="msg" rows="4">${esc(c.msgLembrete)}</textarea></label>
@@ -1349,7 +1348,7 @@ FORM.salvaClinica = f => {
   if (fecha <= abre) return toast('O fim da agenda precisa ser depois do começo.');
   const dias = [...f.querySelectorAll('input[name=dia]:checked')].map(x => +x.value);
   Object.assign(DB.config, { clinica: f.clinica.value.trim() || 'LoVet', abre, fecha, passo: +f.passo.value, dias: dias.length ? dias : [1, 2, 3, 4, 5],
-    vetAgendaTodas: f.vetAgendaTodas.checked, vetCaixa: f.vetCaixa.checked, faltaDesconta: f.faltaDesconta.checked, msgLembrete: f.msg.value.trim() || configPadrao().msgLembrete });
+    vetAgendaTodas: false, vetCaixa: f.vetCaixa.checked, faltaDesconta: f.faltaDesconta.checked, msgLembrete: f.msg.value.trim() || configPadrao().msgLembrete });
   save(); fechar(); render(); toast('Ajustes salvos.');
 };
 ACT.formCodigo = () => modal(`<form class="frm" data-form="salvaCodigo">${cabModal('Trocar meu código')}
