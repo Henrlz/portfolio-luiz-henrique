@@ -9,7 +9,7 @@
    ============================================================= */
 
 const KEY = 'pb_dados_v1', SKEY = 'pb_sessao_v1', LKEY = 'pb_trava_v1', MKEY = 'pb_modo';
-const FUNCOES = { func: 'Funcionário', ger: 'ADM', adm: 'Controle total' };
+const FUNCOES = { func: 'Funcionário', caixa: 'Caixa', ger: 'ADM', adm: 'Controle total' };
 const FORMAS = ['Dinheiro', 'PIX', 'Débito', 'Crédito'];
 const CATEGORIAS = ['Pneu novo', 'Pneu usado', 'Pneu remold', 'Pneu riscado', 'Câmara de ar', 'Parafuso de roda', 'Válvula / bico', 'Remendo / manchão', 'Óleo', 'Peça de moto', 'Ferramenta / insumo', 'Outros'];
 const UNIDADES = ['un', 'par', 'jogo', 'cx', 'kg', 'm'];
@@ -53,6 +53,8 @@ const carregando = () => `<div class="card"><p class="vazio">Buscando esse perí
 const td = (l, v, c) => `<td data-l="${l}"${c ? ` class="${c}"` : ''}>${v}</td>`;
 const isGer = () => !!ME && (ME.role === 'ger' || ME.role === 'adm');
 const isAdm = () => !!ME && ME.role === 'adm';
+const isCaixa = () => !!ME && ME.role === 'caixa';          // login só do caixa: abre/fecha, confirma pagamentos, lança atendimentos
+const podeCaixa = () => isGer() || isCaixa();                  // mexe no caixa e vê os atendimentos de todos (sem comissão)
 const userById = id => DB.users.find(u => u.id === id);
 const vibra = () => { try { navigator.vibrate && navigator.vibrate(12); } catch (e) { } };
 function greet() { const h = new Date().getHours(); return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
@@ -121,7 +123,7 @@ const execId = a => a.ex || a.uid, execNome = a => a.exn || a.un;
 const envolvido = a => a.uid === ME.id || execId(a) === ME.id;
 const doMeu = l => l.filter(a => execId(a) === ME.id);
 /* comissão que de fato será paga: tira quem está marcado como "não recebe comissão" */
-const somaCom = l => r2(l.reduce((t, a) => t + ((userById(execId(a)) || {}).semCom ? 0 : partes(a).com), 0));
+const somaCom = l => r2(l.reduce((t, a) => t + (recebeCom(userById(execId(a)) || {}) ? partes(a).com : 0), 0));
 const somaPartes = l => l.reduce((t, a) => { const p = partes(a); t.serv += p.serv; t.prod += p.prod; t.com += p.com; return t; }, { serv: 0, prod: 0, com: 0 });
 function novoDB() {
   return {
@@ -514,7 +516,7 @@ function telaLogin(msg) {
     <div class="dots" id="dots">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="C" class="aux">Limpar</button><button data-k="0">0</button><button data-k="B" class="aux">Apagar</button></div>
     <div class="lmsg ${/^(Demonstração pronta|Pronto!|Backup restaurado|Prévia pronta)/.test(msg || '') ? 'info' : ''}" id="lmsg">${esc(msg || '')}</div>
-    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Controle total</span><b>111111</b></div><div><span>ADM</span><b>333333</b></div><div><span>Funcionário</span><b>222222</b></div></div><a class="guia-link" href="guia.html">Como usar · passo a passo</a>` : ''}
+    ${DB.demo ? `<div class="demo-box"><div><span>Demonstração · Controle total</span><b>111111</b></div><div><span>ADM</span><b>333333</b></div><div><span>Funcionário</span><b>222222</b></div><div><span>Caixa</span><b>444444</b></div></div><a class="guia-link" href="guia.html">Como usar · passo a passo</a>` : ''}
     <div class="relogio" id="relogio"></div>
   </div><div class="faixa"></div></div>`;
   document.querySelectorAll('.pad button').forEach(b => b.onclick = () => tecla(b.dataset.k));
@@ -644,8 +646,8 @@ function ir(k) { VIEW = k; render(); window.scrollTo(0, 0); }
 function infoMenu(k) {
   const hoje = dia0();
   if (k === 'atender') return CART && CART.itens.length ? [`comanda com ${CART.itens.length} ${CART.itens.length > 1 ? 'itens' : 'item'}`, 'y'] : null;
-  if (k === 'atendimentos') { const n = DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok' && (isGer() || envolvido(a))).length; return [n ? `${n} hoje` : 'nenhum hoje', '']; }
-  if (k === 'caixa') { const c = caixaAberto(), ag = isGer() ? aguardando().length : 0; return ag ? [`${ag} aguardando pagamento`, 'y'] : c ? [`aberto · ${hr(c.ts)}`, 'g'] : ['fechado', 'r']; }
+  if (k === 'atendimentos') { const n = DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok' && (podeCaixa() || envolvido(a))).length; return [n ? `${n} hoje` : 'nenhum hoje', '']; }
+  if (k === 'caixa') { const c = caixaAberto(), ag = podeCaixa() ? aguardando().length : 0; return ag ? [`${ag} aguardando pagamento`, 'y'] : c ? [`aberto · ${hr(c.ts)}`, 'g'] : ['fechado', 'r']; }
   if (k === 'estoque') { const n = DB.produtos.filter(p => p.ativo && baixoEst(p)).length; return n ? [`${n} p/ repor`, 'r'] : ['em dia', 'g']; }
   if (k === 'relatorios') return [R(sum(DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok'), 'total')) + ' hoje', ''];
   if (k === 'comissao') { const s = somaPartes(DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok' && execId(a) === ME.id)); return [R(s.com) + ' hoje', s.com ? 'y' : '']; }
@@ -765,30 +767,30 @@ function filtroPessoa(k, lista, desconhecido) {
 /* ================= INÍCIO ================= */
 VIEWS.inicio = () => {
   const c = caixaAberto(), hoje = dia0();
-  const ats = DB.atendimentos.filter(a => a.ts >= hoje && (isGer() || envolvido(a))).reverse();
+  const ats = DB.atendimentos.filter(a => a.ts >= hoje && (podeCaixa() || envolvido(a))).reverse();
   const ok = ats.filter(a => a.status === 'ok'), fat = sum(ok, 'total'), sp = somaPartes(isGer() ? ok : doMeu(ok));
   const baixo = DB.produtos.filter(p => p.ativo && baixoEst(p)).sort((a, b) => a.qtd - a.min - (b.qtd - b.min));
   const diasBk = DB.config.ultimoBackup ? Math.floor((Date.now() - DB.config.ultimoBackup) / 864e5) : null;
   return `
   ${isAdm() && !DB.demo && (diasBk === null || diasBk >= 7) ? `<div class="aviso"><span>${diasBk === null ? 'Nenhum backup feito ainda.' : `Último backup há ${diasBk} dias.`}</span><button class="btn sm y" onclick="backup()">Fazer backup</button></div>` : ''}
-  ${(() => { const ag = aguardando().filter(a => isGer() || envolvido(a)); if (!ag.length) return '';
-    return isGer() ? `<div class="aviso"><span><b>${ag.length}</b> atendimento(s) aguardando pagamento · ${R(sum(ag, 'total'))}</span><button class="btn sm y" onclick="ir('caixa')">Confirmar no caixa</button></div>`
+  ${(() => { const ag = aguardando().filter(a => podeCaixa() || envolvido(a)); if (!ag.length) return '';
+    return podeCaixa() ? `<div class="aviso"><span><b>${ag.length}</b> atendimento(s) aguardando pagamento · ${R(sum(ag, 'total'))}</span><button class="btn sm y" onclick="ir('caixa')">Confirmar no caixa</button></div>`
       : `<div class="aviso"><span>${ag.length} atendimento(s) seu(s) aguardando o ADM confirmar o pagamento.</span></div>`; })()}
   <div class="hello">${greet()}, <b>${esc(primeiro(ME.nome))}</b>. ${dataExtenso()}.</div>
   <div class="stats">
-    <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : isGer() ? 'abra para atender' : 'o ADM abre o caixa'}</small></div>
-    <div class="stat"><span>${isGer() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${isGer() ? 'toda a equipe' : 'atendimentos'}</small></div>
-    ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>`
+    <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : podeCaixa() ? 'abra para atender' : 'o ADM abre o caixa'}</small></div>
+    <div class="stat"><span>${podeCaixa() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${podeCaixa() ? 'toda a equipe' : 'atendimentos'}</small></div>
+    ${podeCaixa() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>`
       : `<div class="stat y"><span>Seus serviços hoje</span><b>${R(sp.serv)}</b><small>valor da mão de obra</small></div>`}
     ${isGer() ? `<div class="stat ${baixo.length ? 'warn' : ''}"><span>Estoque baixo</span><b>${baixo.length}</b><small>${baixo.length ? 'itens para repor' : 'tudo em ordem'}</small></div>` : ''}
   </div>
   <div class="acts">
     <button class="btn y big" onclick="ir('atender')">Novo atendimento</button>
-    <button class="btn lg" onclick="${c || !isGer() ? "ir('caixa')" : 'abrirCaixa()'}">${c || !isGer() ? 'Ver caixa' : 'Abrir caixa'}</button>
+    <button class="btn lg" onclick="${c || !podeCaixa() ? "ir('caixa')" : 'abrirCaixa()'}">${c || !podeCaixa() ? 'Ver caixa' : 'Abrir caixa'}</button>
     ${isGer() ? `<button class="btn lg" onclick="ir('estoque')">Estoque</button>` : `<button class="btn lg" onclick="ir('atendimentos')">Atendimentos</button>`}
   </div>
   <div class="grid2">
-    <div class="card"><h3>${isGer() ? 'Atendimentos de hoje' : 'Seus atendimentos de hoje'}</h3>${ats.length ? tabelaAtend(ats.slice(0, 10)) : vazio('Nenhum atendimento hoje ainda.')}</div>
+    <div class="card"><h3>${podeCaixa() ? 'Atendimentos de hoje' : 'Seus atendimentos de hoje'}</h3>${ats.length ? tabelaAtend(ats.slice(0, 10)) : vazio('Nenhum atendimento hoje ainda.')}</div>
     ${isGer() ? `<div class="card"><h3>Repor estoque</h3>${baixo.length ? `<ul class="lista">${baixo.slice(0, 10).map(p => `<li><span>${esc(p.nome)}</span><b class="neg">${p.qtd} ${esc(p.un)}</b><small>mín. ${p.min}</small></li>`).join('')}</ul>` : vazio('Nenhum item abaixo do mínimo.')}</div>` : ''}
   </div>`;
 };
@@ -803,7 +805,7 @@ VIEWS.atender = () => {
   const c = caixaAberto();
   const servs = DB.catalogo.filter(s => s.ativo);
   const prods = DB.produtos.filter(p => p.ativo).sort(byNome);
-  return `${c || vaiProCaixa() ? '' : `<div class="aviso"><span>O caixa está fechado.${isGer() ? '' : ' Peça ao ADM para abrir.'}</span>${isGer() ? '<button class="btn sm y" onclick="abrirCaixa()">Abrir caixa</button>' : ''}</div>`}
+  return `${c || vaiProCaixa() ? '' : `<div class="aviso"><span>O caixa está fechado.${podeCaixa() ? '' : ' Peça ao ADM para abrir.'}</span>${podeCaixa() ? '<button class="btn sm y" onclick="abrirCaixa()">Abrir caixa</button>' : ''}</div>`}
   <div class="atender">
     <div>
       <div class="card"><h3>Serviços</h3>
@@ -856,7 +858,11 @@ function comandaHTML() {
 }
 /* quem fez o serviço: quem está no caixa pode registrar o serviço de outro; a comissão vai para quem fez */
 function quemFezHTML() {
-  const l = DB.users.filter(u => u.ativo).sort(byNome);
+  const l = DB.users.filter(u => u.ativo && u.role !== 'caixa').sort(byNome);   // o login do caixa não faz serviço
+  if (isCaixa()) {   // no caixa é obrigatório escolher quem fez
+    if (!l.some(u => u.id === CART.ex)) CART.ex = '';
+    return `<label class="quemfez">Quem fez o serviço <span>(obrigatório)</span><select onchange="CART.ex=this.value"><option value="">Escolha…</option>${l.map(u => `<option value="${u.id}" ${u.id === CART.ex ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></label>`;
+  }
   if (l.length < 2) return '';
   if (!CART.ex || !l.some(u => u.id === CART.ex)) CART.ex = ME.id;
   return `<label class="quemfez">Quem fez o serviço${isGer() ? ' <span>(recebe a comissão)</span>' : ''}<select onchange="CART.ex=this.value">${l.map(u => `<option value="${u.id}" ${u.id === CART.ex ? 'selected' : ''}>${esc(u.nome)}${u.id === ME.id ? ' (você)' : ''}</option>`).join('')}</select></label>`;
@@ -930,7 +936,8 @@ function gravarAtend(cart, u, cx, aguardar) {
 }
 function finalizarAtend(forcar) {
   const c = caixaAberto(), aguardar = vaiProCaixa();
-  if (!c && !aguardar) return modal('Caixa fechado', `<p>Para finalizar um atendimento o caixa precisa estar aberto.${isGer() ? '' : ' Peça ao ADM para abrir o caixa.'}</p>`, isGer() ? [{ t: 'Voltar' }, { t: 'Abrir caixa agora', cls: 'y', fn: abrirCaixa }] : [{ t: 'OK', cls: 'y' }]);
+  if (!c && !aguardar) return modal('Caixa fechado', `<p>Para finalizar um atendimento o caixa precisa estar aberto.${podeCaixa() ? '' : ' Peça ao ADM para abrir o caixa.'}</p>`, podeCaixa() ? [{ t: 'Voltar' }, { t: 'Abrir caixa agora', cls: 'y', fn: abrirCaixa }] : [{ t: 'OK', cls: 'y' }]);
+  if (isCaixa() && !(CART.ex && userById(CART.ex))) { toast('Escolha quem fez o serviço.', 'err'); const s = document.querySelector('.quemfez select'); if (s) { s.scrollIntoView({ block: 'center' }); s.focus(); } return; }
   if (!CART.itens.length) return toast('Adicione pelo menos um serviço ou produto.', 'err');
   if (!forcar) {
     const avisos = [];
@@ -955,37 +962,38 @@ function finalizarAtend(forcar) {
 function resumoItens(a) { return a.itens.map(i => (i.qtd > 1 ? i.qtd + '× ' : '') + i.nome).join(', '); }
 function tabelaAtend(l) {
   // o funcionário vê a mão de obra e a parte dele; o ADM vê também o total da venda
-  if (!isGer()) return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th><th class="num">Serviço</th></tr></thead><tbody>${l.map(a => { const p = partes(a), cx = a.status === 'cancelado'; return `<tr class="click ${cx ? 'cx' : ''}" onclick="verAtend('${a.id}')">
+  if (!podeCaixa()) return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th><th class="num">Serviço</th></tr></thead><tbody>${l.map(a => { const p = partes(a), cx = a.status === 'cancelado'; return `<tr class="click ${cx ? 'cx' : ''}" onclick="verAtend('${a.id}')">
     ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}
     ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}
     ${execId(a) !== ME.id ? td('Quem fez', esc(primeiro(execNome(a)))) : ''}${td('Serviço', cx ? '<span class="bd r">cancelado</span>' : (a.status === 'aguardando' ? '<span class="bd y">aguardando</span> ' : '') + `<b>${R(p.serv)}</b>`, 'num')}</tr>`; }).join('')}</tbody></table>`;
-  return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th>${isGer() ? '<th>Quem fez</th>' : ''}<th>Pagto</th><th class="num">Mão de obra</th><th class="num">Total</th></tr></thead><tbody>${l.map(a => `<tr class="click ${a.status === 'cancelado' ? 'cx': ''}" onclick="verAtend('${a.id}')">
+  return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th>${podeCaixa() ? '<th>Quem fez</th>' : ''}<th>Pagto</th><th class="num">Mão de obra</th><th class="num">Total</th></tr></thead><tbody>${l.map(a => `<tr class="click ${a.status === 'cancelado' ? 'cx': ''}" onclick="verAtend('${a.id}')">
     ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}
-    ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}${isGer() ? td('Quem fez', esc(primeiro(execNome(a))) + (execId(a) !== a.uid ? ` <span class="mu small">(caixa: ${esc(primeiro(a.un))})</span>` : '')) : ''}
+    ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}${podeCaixa() ? td('Quem fez', esc(primeiro(execNome(a))) + (execId(a) !== a.uid ? ` <span class="mu small">(caixa: ${esc(primeiro(a.un))})</span>` : '')) : ''}
     ${td('Pagto', a.forma)}${td('Mão de obra', R(partes(a).serv), 'num')}${td('Total', (a.status === 'cancelado' ? '<span class="bd r">cancelado</span> ' : a.status === 'aguardando' ? '<span class="bd y">aguardando</span> ' : '') + `<b>${R(a.total)}</b>`, 'num')}</tr>`).join('')}</tbody></table>`;
 }
 VIEWS.atendimentos = () => {
   const f = F.at || (F.at = { de: isoD(Date.now() - 6 * 864e5), ate: isoD(Date.now()), u: '', q: '', st: '' });
   const filtros = `<div class="filtros">
     <label class="grow">Buscar<input type="search" placeholder="cliente, placa, telefone ou nº" value="${esc(f.q)}" onchange="F.at.q=this.value;rv()"></label>
-    ${filtroDatas('at')}${isGer() ? filtroPessoa('at', DB.users) : ''}
+    ${filtroDatas('at')}${podeCaixa() ? filtroPessoa('at', DB.users) : ''}
     <label>Situação<select onchange="F.at.st=this.value;rv()">${opts([['', 'Todas'], ['ok', 'Válidos'], ['aguardando', 'Aguardando pagamento'], ['cancelado', 'Cancelados']], f.st)}</select></label>
   </div>`;
   if (!periodoPronto(fromIso(f.de))) return filtros + carregando();
   let l = DB.atendimentos.filter(a => a.ts >= fromIso(f.de) && a.ts <= fromIso(f.ate, true));
-  if (!isGer()) l = l.filter(envolvido); else if (f.u) l = l.filter(a => a.uid === f.u || execId(a) === f.u);
+  if (!podeCaixa()) l = l.filter(envolvido); else if (f.u) l = l.filter(a => a.uid === f.u || execId(a) === f.u);
   if (f.st) l = l.filter(a => a.status === f.st);
   if (f.q) { const q = f.q.toLowerCase(); l = l.filter(a => [a.cliente, a.placa, a.tel, a.veiculo, '#' + a.num].join(' ').toLowerCase().includes(q)); }
   l = l.slice().reverse();
-  const vl = l.filter(a => a.status === 'ok'), tot = sum(vl, 'total'), sp = somaPartes(isGer() ? vl : doMeu(vl));
+  const vl = l.filter(a => a.status === 'ok'), tot = sum(vl, 'total'), sp = somaPartes(podeCaixa() ? vl : doMeu(vl));
   return filtros + `<div class="resumo">${isGer()
     ? `${l.length} atendimento(s) · ${R(tot)} em válidos · mão de obra ${R(sp.serv)} · comissões ${R(somaCom(vl))}`
+    : isCaixa() ? `${l.length} atendimento(s) · ${R(tot)} em válidos`
     : `${l.length} atendimento(s) · <b>seus serviços ${R(sp.serv)}</b>`}</div>
   ${l.length ? tabelaAtend(l.slice(0, 300)) : vazio('Nenhum atendimento no período.')}`;
 };
 function verAtend(id) {
   const a = DB.atendimentos.find(x => x.id === id); if (!a) return;
-  if (!isGer() && !envolvido(a)) return;
+  if (!podeCaixa() && !envolvido(a)) return;
   const corpo = `<div class="kv"><span>Data</span><b>${dt(a.ts)}</b><span>Quem fez</span><b>${esc(execNome(a))}</b>${execId(a) !== a.uid ? `<span>Registrou</span><b>${esc(a.un)}</b>` : ''}
     <span>Cliente</span><b>${esc(a.cliente || 'Cliente balcão')}${a.tel ? ' · ' + esc(a.tel) : ''}</b>
     <span>Veículo</span><b>${esc(a.veiculo || '—')} ${a.placa ? `<span class="placa">${esc(a.placa)}</span>` : ''}</b>
@@ -999,20 +1007,20 @@ function verAtend(id) {
     ${a.status === 'cancelado' ? `<div class="aviso r">Cancelado por ${esc(a.cancel.un)} em ${dt(a.cancel.ts)}: ${esc(a.cancel.motivo)}</div>` : ''}`;
   const bt = [{ t: 'WhatsApp', cls: 'g', fn: () => { whats(a.id); return false; } }, { t: 'Imprimir', fn: () => { imprimirAtend(a.id); return false; } }, { t: 'Fechar' }];
   if (isGer() && a.status !== 'cancelado') bt.unshift({ t: 'Cancelar atendimento', cls: 'r', fn: () => cancelarAtend(a.id) });
-  if (isGer() && a.status === 'aguardando') bt.unshift({ t: 'Confirmar pagamento', cls: 'y', fn: () => { confirmarPag(a.id); return false; } });
+  if (podeCaixa() && a.status === 'aguardando') bt.unshift({ t: 'Confirmar pagamento', cls: 'y', fn: () => { confirmarPag(a.id); return false; } });
   modal(`Atendimento #${a.num}`, corpo, bt);
 }
 /* ---- pagamento que o funcionário mandou para o caixa: o ADM confirma ---- */
 const aguardando = () => DB.atendimentos.filter(a => a.status === 'aguardando');
 function aguardandoHTML() {
   const l = aguardando(); if (!l.length) return '';
-  return `<div class="card destaque aguard"><h3>Aguardando pagamento (${l.length})</h3><p class="mu small" style="margin-bottom:8px">Serviços lançados pela equipe. Confirme quando o cliente pagar: o valor entra no caixa e a comissão passa a contar.</p>
+  return `<div class="card destaque aguard"><h3>Aguardando pagamento (${l.length})</h3><p class="mu small" style="margin-bottom:8px">Serviços lançados pela equipe. Confirme quando o cliente pagar: o valor entra no caixa${isGer() ? ' e a comissão passa a contar' : ''}.</p>
     <table class="tbl"><thead><tr><th>Nº / cliente</th><th>Quem fez</th><th>Hora</th><th>Forma</th><th class="num">Valor</th><th></th></tr></thead><tbody>${l.map(a => `<tr>
     ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}${td('Quem fez', esc(primeiro(execNome(a))))}${td('Hora', dt(a.ts))}${td('Forma', a.forma)}${td('Valor', `<b>${R(a.total)}</b>`, 'num')}
     ${td('', `<button class="btn sm" onclick="verAtend('${a.id}')">Ver</button><button class="btn sm y" onclick="confirmarPag('${a.id}')">Confirmar pagamento</button>`, 'acoes')}</tr>`).join('')}</tbody></table></div>`;
 }
 function confirmarPag(id) {
-  if (!isGer()) return;
+  if (!podeCaixa()) return;
   const a = DB.atendimentos.find(x => x.id === id); if (!a || a.status !== 'aguardando') return toast('Esse atendimento não está mais aguardando.', 'err');
   if (!caixaAberto()) return modal('Caixa fechado', '<p>Abra o caixa para confirmar o pagamento.</p>', [{ t: 'Voltar' }, { t: 'Abrir caixa agora', cls: 'y', fn: abrirCaixa }]);
   modal(`Confirmar pagamento · #${a.num}`, `<div class="kv"><span>Cliente</span><b>${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}</b><span>Quem fez</span><b>${esc(execNome(a))}</b>
@@ -1105,7 +1113,7 @@ function gravarAbertura(u, troco) {
   return c;
 }
 function abrirCaixa() {
-  if (!isGer()) return toast('Só o ADM abre o caixa.', 'err');
+  if (!podeCaixa()) return toast('Só o ADM ou o Caixa abre o caixa.', 'err');
   if (caixaAberto()) { toast('O caixa já está aberto.'); return; }
   modal('Abrir caixa', `<p class="mu">Conte o dinheiro que está na gaveta para começar o dia.</p><label>Troco inicial (R$)<input id="m_troco" inputmode="decimal" placeholder="0,00"></label>`,
     [{ t: 'Cancelar' }, {
@@ -1124,7 +1132,7 @@ function gravarMovCx(u, c, tipo, cat, forma, desc, valor) {
   return m;
 }
 function lancarCaixa(tipo) {
-  if (!isGer()) return toast('Lançamentos no caixa são feitos pelo ADM.', 'err');
+  if (!podeCaixa()) return toast('Lançamentos no caixa são feitos pelo ADM ou pelo Caixa.', 'err');
   if (!caixaAberto()) return toast('Abra o caixa primeiro.', 'err');
   modal(tipo === 'E' ? 'Entrada no caixa' : 'Saída do caixa', `<div class="row"><label>Categoria<select id="m_cat">${opts(tipo === 'E' ? CAT_ENT : CAT_SAI)}</select></label><label>Forma<select id="m_forma">${opts(FORMAS)}</select></label></div>
     <label>Descrição<input id="m_desc" placeholder="${tipo === 'E' ? 'Ex.: venda de bico avulso' : 'Ex.: almoço, compra de cola'}"></label><label>Valor (R$)<input id="m_val" inputmode="decimal" placeholder="0,00"></label>`,
@@ -1156,7 +1164,7 @@ function gravarFechamento(u, c, contado, obs) {
   log('caixa', 'Caixa fechado', `Dinheiro contado: ${R(contado)}`, { caixa: c }, u);   // esperado e diferença ficam só nos dados (fechamento cego)
 }
 function fecharCaixa() {
-  if (!isGer()) return toast('Só o ADM fecha o caixa.', 'err');
+  if (!podeCaixa()) return toast('Só o ADM ou o Caixa fecha o caixa.', 'err');
   const c = caixaAberto(); if (!c) return;
   const r = resumoCaixa(c);
   modal('Fechar caixa', `${aguardando().length ? `<div class="aviso">${aguardando().length} atendimento(s) ainda aguardando pagamento (${R(sum(aguardando(), 'total'))}). Confirme antes de fechar, se já foram pagos.</div>` : ''}<p>Conte o <b>dinheiro em espécie</b> da gaveta (com o troco) e digite o total.</p>
@@ -1188,8 +1196,8 @@ function tabelaMovCx(l, podeCancelar) {
     ${td('', podeCancelar && !m.ref && !m.cancelado ? `<button class="btn sm r" onclick="cancelarMovCx('${m.id}')">Cancelar</button>` : (m.cancelado ? `<span class="mu small">cancelado: ${esc(m.cancelado.motivo)}</span>` : ''), 'acoes')}</tr>`).join('')}</tbody></table>`;
 }
 VIEWS.caixa = () => {
-  const c = caixaAberto(); let h = isGer() ? aguardandoHTML() : '';
-  if (!isGer()) {   // só o ADM mexe no caixa; o funcionário só acompanha o que mandou
+  const c = caixaAberto(); let h = podeCaixa() ? aguardandoHTML() : '';
+  if (!podeCaixa()) {   // só ADM e Caixa mexem no caixa; o funcionário só acompanha o que mandou
     const meus = aguardando().filter(envolvido);
     return `<div class="card destaque"><h3>Caixa ${c ? 'aberto' : 'fechado'}</h3><p class="mu">${c ? `Aberto por ${esc(c.un)} às ${hr(c.ts)}.` : 'O ADM ainda não abriu o caixa.'} Só o ADM abre, fecha e lança no caixa. ${vaiProCaixa() ? 'Você lança o serviço e toca em <b>Enviar para o caixa</b>.' : 'Você lança o serviço e o valor entra no caixa aberto pelo ADM.'}</p></div>
       <div class="card"><h3>Seus serviços aguardando pagamento</h3>${meus.length ? tabelaAtend(meus.slice().reverse()) : vazio('Nada aguardando. Tudo confirmado.')}</div>`;
@@ -1388,7 +1396,7 @@ VIEWS.relatorios = () => {
   const spT = somaPartes(ok);
   const comissoes = Object.entries(func).sort((a, b) => b[1].c - a[1].c);
   const tabCom = comissoes.length ? `<table class="tbl"><thead><tr><th>Quem fez</th><th class="num">Atend.</th><th class="num">Vendeu</th><th class="num">Mão de obra</th><th class="num">Comissão</th></tr></thead><tbody>${comissoes.map(([, x]) => `<tr>
-    ${td("", esc(x.nome), "t1")}${td("Atendimentos", x.n, "num")}${td('Vendeu (total)', R(x.v), 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', (userById(x.id) || {}).semCom ? '<span class="mu">não recebe</span>' : `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum atendimento no período.');
+    ${td("", esc(x.nome), "t1")}${td("Atendimentos", x.n, "num")}${td('Vendeu (total)', R(x.v), 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', !recebeCom(userById(x.id) || {}) ? '<span class="mu">não recebe</span>' : `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum atendimento no período.');
   const sai = {}; DB.movCaixa.filter(m => m.tipo === 'S' && !m.cancelado && m.ts >= ini && m.ts <= fim).forEach(m => sai[m.cat] = (sai[m.cat] || 0) + m.valor);
   const tab = (o, rot) => { const e = Object.entries(o).sort((a, b) => b[1].v - a[1].v); return e.length ? `<table class="tbl"><thead><tr><th>${rot}</th><th class="num">Qtd</th><th class="num">Valor</th></tr></thead><tbody>${e.map(([k, x]) => `<tr>${td('', esc(k), 't1')}${td('Qtd', x.q ?? x.n, 'num')}${td('Valor', R(x.v), 'num')}</tr>`).join('')}</tbody></table>` : vazio('Sem dados no período.'); };
   let colunas = '';
@@ -1432,7 +1440,7 @@ function exportAtend() {
 /* ================= COMISSÕES: acerto e fechamento do dia =================
    O atendimento pago num acerto fica marcado (a.acerto). Se for cancelado depois
    de pago, a comissão dele é descontada no próximo acerto (a.estAcerto). */
-const recebeCom = u => !u.semCom;   // o dono, por exemplo, pode não receber comissão
+const recebeCom = u => !u.semCom && u.role !== 'caixa';   // o dono e o login do caixa não recebem comissão
 const pessoasCom = () => DB.users.filter(u => recebeCom(u) && (u.ativo || DB.atendimentos.some(a => execId(a) === u.id && a.status === 'ok' && !a.acerto))).sort(byNome);
 function pendente(id) {
   const l = DB.atendimentos.filter(a => execId(a) === id);
@@ -1492,7 +1500,7 @@ function fechamentoDia(d0, id) {
   const g = {}; ok.forEach(a => { const k = execId(a), p = partes(a); g[k] = g[k] || { id: k, nome: (userById(k) || {}).nome || execNome(a), n: 0, s: 0, c: 0 }; g[k].n++; g[k].s += p.serv; g[k].c += p.com; });
   const l = Object.values(g).sort((a, b) => b.c - a.c), t = somaPartes(ok);
   return `<table class="tbl"><thead><tr><th>Pessoa</th><th class="num">Serviços</th><th class="num">Mão de obra</th><th class="num">Comissão</th></tr></thead><tbody>${l.map(x => `<tr>
-    ${td('', esc(x.nome), 't1')}${td('Serviços', x.n, 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', (userById(x.id) || {}).semCom ? '<span class="mu">não recebe</span>' : `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>
+    ${td('', esc(x.nome), 't1')}${td('Serviços', x.n, 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', !recebeCom(userById(x.id) || {}) ? '<span class="mu">não recebe</span>' : `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>
     <p class="resumo" style="margin-top:10px">Equipe: ${ok.length} atendimento(s) · mão de obra ${R(t.serv)} · comissões ${R(somaCom(ok))}</p>`;
 }
 function listaPend(p) {
@@ -1592,7 +1600,7 @@ VIEWS.comissao = () => {
 };
 
 /* ================= EQUIPE E SERVIÇOS ================= */
-const podeGerir = u => isAdm() || (ME.role === 'ger' && u.role === 'func');
+const podeGerir = u => isAdm() || (ME.role === 'ger' && (u.role === 'func' || u.role === 'caixa'));
 const outroDonoAtivo = u => DB.users.some(x => x.ativo && x.role === 'adm' && x.id !== u.id);
 function validaCodigo(c1, c2, ignorar) {
   if (!/^\d{6}$/.test(c1)) return 'O código precisa ter exatamente 6 números.';
@@ -1628,7 +1636,7 @@ function formUser(id) {
   if (!isGer()) return;
   const u = id ? userById(id) : null;
   if (u && !podeGerir(u)) return toast('Você não pode alterar este usuário.', 'err');
-  const roles = (isAdm() ? ['func', 'ger', 'adm'] : ['func']).map(r => [r, FUNCOES[r]]);
+  const roles = (isAdm() ? ['func', 'caixa', 'ger', 'adm'] : ['func', 'caixa']).map(r => [r, FUNCOES[r]]);
   const proprio = u && u.id === ME.id;
   modal(u ? 'Editar pessoa' : 'Novo funcionário', `<label>Nome completo<input id="m_nome" value="${esc(u ? u.nome : '')}" autocomplete="off"></label>
     <label>Função<select id="m_role" ${proprio ? 'disabled' : ''}>${opts(roles, u ? u.role : 'func')}</select></label>
@@ -1836,6 +1844,7 @@ function carregarDemo() {
   const mk = (nome, role, cod) => { const u = novoUser(nome, role, cod); u.criadoPor = 'Demonstração'; DB.users.push(u); return u; };
   const ger = mk('Paulinho Souza', 'adm', '111111'), joca = mk('Joca Lima', 'func', '222222'), biel = mk('Biel Santos', 'ger', '333333');
   ger.semCom = true;   // o dono não recebe comissão
+  mk('Caixa da oficina', 'caixa', '444444');   // login só do caixa
   log('sistema', 'Sistema iniciado', 'Demonstração com dados fictícios', null, ger);
   const P = (nome, cat, cod, qtd, min, custo, preco) => { const p = { id: uid(), nome, cat, cod, un: 'un', qtd, min, custo, preco, ativo: true, criadoEm: agora() }; DB.produtos.push(p); DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: nome, tipo: 'Entrada', qtd, saldo: qtd, obs: 'Estoque inicial' }); log('estoque', 'Produto cadastrado', `${nome} · ${qtd} un`, null, ger); return p; };
   const prods = [
