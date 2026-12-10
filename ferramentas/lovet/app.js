@@ -24,6 +24,7 @@ const SESSAO_H = 12, PXM = 1.25;   // horas de login; pixels por minuto na agend
 /* SO_DEMO: por enquanto só a demonstração fica ativa (sem uso real nem
    primeiro acesso). Para liberar o uso real, troque para false. */
 const SO_DEMO = true;
+const DEMO_VER = 2;   // mude para regenerar a demonstração de quem já abriu
 /* sem SO_DEMO: abre na demonstração quando o link tem ?demo ou quando
    ainda ninguém começou o uso real neste navegador */
 let MODO = (() => {
@@ -136,10 +137,11 @@ function saud(d = new Date()) { const h = d.getHours(); return h < 5 ? 'Boa noit
 const configPadrao = () => ({
   clinica: 'LoVet', abre: 7, fecha: 19, passo: 30, dias: [1, 2, 3, 4, 5, 6],
   vetAgendaTodas: false, vetCaixa: false, faltaDesconta: false,
+  terapias: ['Cinesioterapia', 'Hidroesteira', 'Laser', 'Eletroterapia', 'Ultrassom', 'Magnetoterapia', 'Termoterapia', 'Massagem', 'Propriocepção', 'Acupuntura', 'Ozonioterapia'],
   msgLembrete: 'Olá, {tutor}! Aqui é da {clinica} 🐾 Passando para lembrar: {animal} tem {atendimento} {quando}, às {hora}, com {vet}. Podemos confirmar?'
 });
 const tiposPadrao = () => [
-  { id: uid(), nome: 'Consulta de avaliação', dur: 60, valor: 0, usaPacote: false, ativo: true },
+  { id: uid(), nome: 'Consulta de avaliação', dur: 60, valor: 0, usaPacote: false, anamnese: true, ativo: true },
   { id: uid(), nome: 'Sessão de reabilitação', dur: 45, valor: 0, usaPacote: true, ativo: true },
   { id: uid(), nome: 'Retorno', dur: 30, valor: 0, usaPacote: false, ativo: true }
 ];
@@ -148,7 +150,7 @@ function novoDB() {
   return {
     versao: 1, criadoEm: Date.now(), demo: MODO === 'demo',
     config: configPadrao(), users: [], tutores: [], animais: [], tipos: tiposPadrao(), modelos: modelosPadrao(),
-    pacotes: [], atend: [], bloqueios: [], caixa: []
+    pacotes: [], atend: [], bloqueios: [], caixa: [], anamneses: []
   };
 }
 function load() {
@@ -161,6 +163,7 @@ function load() {
   DB.animais.forEach(a => { if (a.especie === 'Cão') a.especie = 'Cachorro'; });
   DB.users.forEach(u => { if (!/^#[0-9a-f]{3,8}$/i.test(u.cor || '')) u.cor = '#3e8e55'; });   // cor vai para style: só hex
   DB.config = Object.assign(configPadrao(), DB.config || {});
+  DB.tipos.forEach(t => { if (t.anamnese === undefined) t.anamnese = !t.usaPacote && /avalia/i.test(t.nome); });
 }
 function save() {
   try { localStorage.setItem(KEYS[MODO], JSON.stringify(DB)); return true; }
@@ -749,13 +752,195 @@ ACT.verAg = id => {
       <div><span>Tutor</span><b>${esc(t.nome || '—')}</b><small>${esc(t.tel || '')}</small></div>
       ${linhaPac}
     </div>
-    <form class="frm anot" data-form="agObs" data-id="${a.id}">
-      <label>Anotação da sessão<textarea name="obs" rows="3" placeholder="Evolução, exercícios, como o paciente reagiu…" ${pode ? '' : 'readonly'}>${esc(a.obs || '')}</textarea></label>
-      ${pode ? '<button class="btn sm">Salvar anotação</button>' : ''}
-    </form>
+    ${a.obs ? `<p class="obs-ag"><b>Observação do agendamento:</b> ${esc(a.obs)}</p>` : ''}
+    ${a.status === 'cancelado' ? '' : blocoProntuario(a, pode)}
     <div class="acoes-grade">${botoes.join('')}</div>`);
 };
-FORM.agObs = f => { const a = byId(DB.atend, f.dataset.id); if (!a) return; a.obs = f.obs.value.trim(); save(); toast('Anotação salva.'); render(); };
+
+/* =============================================================
+   PRONTUÁRIO: anamnese na consulta inicial e evolução em cada sessão
+   ============================================================= */
+const ESTADOS = { melhor: 'Chegou melhor', igual: 'Chegou igual', pior: 'Chegou pior' };
+const MARCHA = ['Normal', 'Claudicação leve', 'Claudicação moderada', 'Claudicação grave', 'Não apoia o membro', 'Não anda sozinho'];
+const PROPRIO = ['Normal', 'Diminuída', 'Ausente'];
+/* campos da anamnese: [chave, rótulo, tipo, dica]; tipos: txt (linha), area (texto), curto, num, int, sel, dor, ter */
+const ANAM = [
+  ['Queixa e histórico', [
+    ['queixa', 'Queixa principal', 'area', 'O que trouxe o paciente, desde quando, como começou'],
+    ['diagnostico', 'Diagnóstico ou suspeita', 'txt', 'Ex.: ruptura de ligamento cruzado, joelho direito'],
+    ['cirurgia', 'Cirurgia', 'txt', 'Qual e quando (ou “não”)'],
+    ['encaminhado', 'Encaminhado por', 'txt', 'Veterinário ou clínica de origem'],
+    ['exames', 'Exames', 'area', 'Raio-X, tomografia, ressonância, sangue…'],
+    ['medicacoes', 'Medicações em uso', 'area', 'Nome, dose e frequência'],
+    ['doencas', 'Outras doenças e alergias', 'txt', 'Cardiopatia, endócrinas, alergias…']
+  ]],
+  ['Rotina em casa', [
+    ['ambiente', 'Ambiente', 'txt', 'Piso liso, escadas, quintal, sobe no sofá…'],
+    ['atividade', 'Atividade e passeios', 'txt', ''],
+    ['alimentacao', 'Alimentação', 'txt', 'Ração, quantidade, petiscos']
+  ]],
+  ['Avaliação física', [
+    ['peso', 'Peso (kg)', 'num'],
+    ['escore', 'Escore corporal', 'sel', [['', '—']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [String(n), n + ' de 9'])).concat([])],
+    ['marcha', 'Marcha', 'sel', [['', '—']].concat(MARCHA)],
+    ['proprio', 'Propriocepção', 'sel', [['', '—']].concat(PROPRIO)],
+    ['dor', 'Dor (0 a 10)', 'dor'],
+    ['postura', 'Postura', 'txt', 'Ex.: cifose, membro em semiflexão'],
+    ['amplitude', 'Amplitude de movimento', 'area', 'Articulações e graus (goniometria)'],
+    ['musculatura', 'Musculatura', 'area', 'Atrofia, perimetria da coxa, contraturas'],
+    ['neuro', 'Avaliação neurológica', 'area', 'Reflexos, sensibilidade, dor profunda']
+  ]],
+  ['Plano de tratamento', [
+    ['objetivos', 'Objetivos', 'area', 'Ex.: voltar a apoiar o membro, controlar a dor'],
+    ['terapias', 'Terapias indicadas', 'ter'],
+    ['frequencia', 'Frequência', 'curto', 'Ex.: 2 vezes por semana'],
+    ['sessoesPrev', 'Sessões previstas', 'int'],
+    ['casa', 'Orientações para casa', 'area', '']
+  ]]
+];
+const terapias = () => DB.config.terapias || [];
+const ehAvaliacao = a => !!(tipo(a.tipoId) || {}).anamnese;
+const anamnesesDe = animalId => DB.anamneses.filter(x => x.animalId === animalId).sort((x, y) => y.data - x.data);
+const anamDoAtend = atId => DB.anamneses.find(x => x.atendId === atId);
+const podeEditarAnam = x => isAdm() || (!!ME && x.vetId === ME.id);
+const corDor = n => `hsl(${Math.round(135 - n * 13.5)} 58% ${n >= 4 && n <= 6 ? 44 : 42}%)`;
+const dorChip = n => n === null || n === undefined || n === '' ? '' : `<span class="dor-c" style="--c:${corDor(+n)}">dor ${n}/10</span>`;
+const estadoChip = e => e ? `<span class="estado e-${e}">${ESTADOS[e]}</span>` : '';
+const terChips = l => (l || []).length ? `<div class="ter-l">${l.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
+const txtBr = s => esc(s).replace(/\n/g, '<br>');
+
+function escalaDor(nome, val) {
+  return `<div class="escala-dor" role="radiogroup">${Array.from({ length: 11 }, (_, n) => `<label style="--c:${corDor(n)}"><input type="radio" name="${nome}" value="${n}" ${val !== null && val !== undefined && val !== '' && +val === n ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+    <div class="escala-leg"><span>sem dor</span><span>dor intensa</span></div>`;
+}
+function chipsTerapias(nome, marcadas) {
+  const l = terapias().slice(); (marcadas || []).forEach(x => { if (!l.includes(x)) l.push(x); });
+  return `<div class="dias">${l.map(x => `<label class="dchip"><input type="checkbox" name="${nome}" value="${esc(x)}" ${(marcadas || []).includes(x) ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div>`;
+}
+const radioVal = (f, n) => { const r = f.querySelector(`input[name="${n}"]:checked`); return r ? r.value : ''; };
+
+/* bloco no detalhe do atendimento */
+function blocoProntuario(a, pode) {
+  if (ehAvaliacao(a)) {
+    const x = anamDoAtend(a.id);
+    if (x) return `<div class="pront"><div class="cab-s"><h4>Anamnese</h4>${dorChip(x.dor)}</div>
+      ${x.queixa ? `<p>${txtBr(x.queixa)}</p>` : ''}${x.diagnostico ? `<p class="mu small">Diagnóstico: ${esc(x.diagnostico)}</p>` : ''}
+      <div class="linha-b"><button class="btn sm" data-act="verAnam" data-id="${x.id}">Abrir anamnese</button></div></div>`;
+    return pode ? `<div class="pront vazio-p"><p>Consulta inicial: registre a anamnese do paciente.</p><button class="btn pri sm" data-act="novaAnam" data-id="${a.id}">${IC.mais}Preencher anamnese</button></div>` : '';
+  }
+  const e = a.evo;
+  if (e) return `<div class="pront"><div class="cab-s"><h4>Evolução da sessão</h4><span class="chips-ev">${estadoChip(e.estado)}${dorChip(e.dor)}</span></div>
+    ${terChips(e.terapias)}
+    ${e.exercicios ? `<p><b>Exercícios:</b> ${txtBr(e.exercicios)}</p>` : ''}
+    ${e.resposta ? `<p><b>Como respondeu:</b> ${txtBr(e.resposta)}</p>` : ''}
+    ${e.casa ? `<p><b>Para casa:</b> ${txtBr(e.casa)}</p>` : ''}
+    <p class="mu small">Registrado por ${esc(curto((user(e.por) || {}).nome) || '—')} em ${dataMedia(e.em)}, ${hora(e.em)}</p>
+    ${pode ? `<div class="linha-b"><button class="btn sm" data-act="formEvo" data-id="${a.id}">Editar evolução</button></div>` : ''}</div>`;
+  if (!pode || a.status === 'faltou') return '';
+  return `<div class="pront vazio-p"><p>${a.status === 'atendido' ? 'Falta registrar como o paciente estava e o que fez nesta sessão.' : 'Depois da sessão, registre como o paciente estava e o que fez.'}</p><button class="btn ${a.status === 'atendido' ? 'pri' : ''} sm" data-act="formEvo" data-id="${a.id}">${IC.mais}Registrar evolução</button></div>`;
+}
+
+/* ---------- evolução ---------- */
+ACT.formEvo = id => {
+  const a = byId(DB.atend, id); if (!a || !podeAgendarPara(a.vetId)) return;
+  const an = animal(a.animalId) || {};
+  /* sugere as terapias da última sessão ou do plano da anamnese */
+  const ant = DB.atend.filter(x => x.animalId === a.animalId && x.evo && x.id !== a.id && x.inicio < a.inicio).sort((x, y) => y.inicio - x.inicio)[0];
+  const an0 = anamnesesDe(a.animalId)[0];
+  const e = a.evo || { estado: '', dor: '', terapias: ant ? ant.evo.terapias : an0 ? an0.terapias || [] : [], exercicios: '', resposta: '', casa: '' };
+  modal(`<form class="frm" data-form="salvaEvo" data-id="${a.id}">${cabModal('Evolução da sessão', `<span class="esp-in">${espIc(an.especie)}${esc(an.nome || '')}</span> · ${dataCurta(a.inicio)}, ${hora(a.inicio)}${a.pacoteId ? ' · sessão ' + sessaoNum(a) : ''}`)}
+    <div class="campo"><span>Como chegou hoje</span><div class="estados">${Object.keys(ESTADOS).map(k => `<label class="e-${k}"><input type="radio" name="estado" value="${k}" ${e.estado === k ? 'checked' : ''}><span>${ESTADOS[k].replace('Chegou ', '')}</span></label>`).join('')}</div></div>
+    <div class="campo"><span>Dor hoje</span>${escalaDor('dor', e.dor)}</div>
+    <div class="campo"><span>Terapias feitas</span>${chipsTerapias('ter', e.terapias)}</div>
+    <label>Exercícios e parâmetros<textarea name="exercicios" rows="3" placeholder="Ex.: hidroesteira 12 min, água no joelho; senta-levanta 3x8; laser 4 J/cm² no joelho">${esc(e.exercicios)}</textarea></label>
+    <label>Como respondeu<textarea name="resposta" rows="2" placeholder="Ex.: apoiou melhor o membro, cansou no fim da esteira">${esc(e.resposta)}</textarea></label>
+    <label>Orientações para casa (opcional)<textarea name="casa" rows="2" placeholder="Ex.: manter senta-levanta 2x ao dia">${esc(e.casa)}</textarea></label>
+    <div class="acoes"><button type="button" class="btn" data-act="verAg" data-id="${a.id}">Voltar</button><button class="btn pri">Salvar evolução</button></div>
+  </form>`);
+};
+FORM.salvaEvo = f => {
+  const a = byId(DB.atend, f.dataset.id); if (!a || !podeAgendarPara(a.vetId)) return;
+  const ev = { estado: radioVal(f, 'estado'), dor: radioVal(f, 'dor') === '' ? null : +radioVal(f, 'dor'), terapias: [...f.querySelectorAll('input[name=ter]:checked')].map(x => x.value),
+    exercicios: f.exercicios.value.trim(), resposta: f.resposta.value.trim(), casa: f.casa.value.trim() };
+  if (!ev.estado && ev.dor === null && !ev.terapias.length && !ev.exercicios && !ev.resposta) return toast('Preencha pelo menos um campo.');
+  a.evo = Object.assign(ev, { em: Date.now(), por: ME.id });
+  save(); render(); ACT.verAg(a.id); toast('Evolução salva.');
+};
+
+/* ---------- anamnese ---------- */
+ACT.novaAnam = atId => {
+  const a = byId(DB.atend, atId); if (!a) return;
+  formAnam({ animalId: a.animalId, atendId: a.id, vetId: a.vetId, data: a.inicio });
+};
+ACT.novaAnamPac = () => formAnam({ animalId: PID, atendId: null, vetId: ME.role === 'vet' ? ME.id : ((animal(PID) || {}).vetId || ''), data: Date.now() });
+ACT.editAnam = id => { const x = byId(DB.anamneses, id); if (x && podeEditarAnam(x)) formAnam(x); };
+function campoAnam(c, x) {
+  const [k, rot, tp, dica] = c, v = x[k] === undefined || x[k] === null ? '' : x[k];
+  if (tp === 'area') return `<label class="cheia">${rot}<textarea name="${k}" rows="2" placeholder="${esc(dica || '')}">${esc(v)}</textarea></label>`;
+  if (tp === 'txt') return `<label class="cheia">${rot}<input name="${k}" value="${esc(v)}" placeholder="${esc(dica || '')}" maxlength="160"></label>`;
+  if (tp === 'curto') return `<label>${rot}<input name="${k}" value="${esc(v)}" placeholder="${esc(dica || '')}" maxlength="60"></label>`;
+  if (tp === 'num') return `<label>${rot}<input name="${k}" inputmode="decimal" value="${v ? fmtN(v) : ''}"></label>`;
+  if (tp === 'int') return `<label>${rot}<input type="number" name="${k}" min="0" max="100" value="${esc(v)}"></label>`;
+  if (tp === 'sel') return `<label>${rot}<select name="${k}">${opts(dica, String(v))}</select></label>`;
+  if (tp === 'dor') return `<div class="campo cheia"><span>${rot}</span>${escalaDor(k, v)}</div>`;
+  if (tp === 'ter') return `<div class="campo cheia"><span>${rot}</span>${chipsTerapias(k, v || [])}</div>`;
+  return '';
+}
+function formAnam(x) {
+  const an = animal(x.animalId) || {};
+  if (!x.id) x = Object.assign({ peso: an.peso || null, queixa: an.obs || '' }, x);   // começa com o que já está na ficha
+  modal(`<form class="frm" data-form="salvaAnam" data-id="${x.id || ''}" data-animal="${x.animalId}" data-atend="${x.atendId || ''}" data-vet="${x.vetId || ''}" data-data="${x.data || ''}">
+    ${cabModal(x.id ? 'Editar anamnese' : 'Anamnese', `<span class="esp-in">${espIc(an.especie)}${esc(an.nome || '')}</span> · ${dataMedia(x.data || Date.now())}`)}
+    <p class="mu small">Só a queixa é obrigatória; o resto pode ser completado depois.</p>
+    ${ANAM.map(([sec, cs]) => `<h4>${sec}</h4><div class="g2">${cs.map(c => campoAnam(c, x)).join('')}</div>`).join('')}
+    <div class="acoes"><button type="button" class="btn" data-act="${x.atendId ? 'verAg' : 'fechar'}" data-id="${x.atendId || ''}">Voltar</button><button class="btn pri">Salvar anamnese</button></div>
+  </form>`);
+}
+FORM.salvaAnam = f => {
+  if (!f.queixa.value.trim()) return toast('Escreva a queixa principal.');
+  const d = {};
+  ANAM.forEach(([, cs]) => cs.forEach(([k, , tp]) => {
+    if (tp === 'ter') d[k] = [...f.querySelectorAll(`input[name="${k}"]:checked`)].map(x => x.value);
+    else if (tp === 'dor') d[k] = radioVal(f, k) === '' ? null : +radioVal(f, k);
+    else if (tp === 'num') d[k] = num(f[k].value) || null;
+    else if (tp === 'int') d[k] = parseInt(f[k].value, 10) || null;
+    else d[k] = f[k].value.trim();
+  }));
+  let x = f.dataset.id && byId(DB.anamneses, f.dataset.id);
+  if (x) { if (!podeEditarAnam(x)) return; Object.assign(x, d, { editadoEm: Date.now(), editadoPor: ME.id }); }
+  else {
+    x = Object.assign({ id: uid(), animalId: f.dataset.animal, atendId: f.dataset.atend || null, vetId: f.dataset.vet || ME.id, data: +f.dataset.data || Date.now(), criadoEm: Date.now(), criadoPor: ME.id }, d);
+    DB.anamneses.push(x);
+  }
+  const an = animal(x.animalId);
+  if (an && x.peso) an.peso = x.peso;   // peso da avaliação atualiza a ficha
+  save(); render();
+  if (x.atendId) ACT.verAg(x.atendId); else ACT.verAnam(x.id);
+  toast('Anamnese salva.');
+};
+ACT.verAnam = id => {
+  const x = byId(DB.anamneses, id); if (!x) return;
+  const an = animal(x.animalId) || {}, v = user(x.vetId) || {};
+  const valor = ([k, , tp]) => {
+    const val = x[k];
+    if (val === null || val === undefined || val === '' || (Array.isArray(val) && !val.length)) return '';
+    if (tp === 'dor') return dorChip(val);
+    if (tp === 'ter') return terChips(val);
+    if (tp === 'num') return fmtN(val).replace(',00', '') + (k === 'peso' ? ' kg' : '');
+    if (k === 'escore') return val + ' de 9';
+    return txtBr(String(val));
+  };
+  modal(`${cabModal('Anamnese', `<span class="esp-in">${espIc(an.especie)}${esc(an.nome || '')}</span> · ${dataMedia(x.data)} · ${esc(curto(v.nome) || '')}`)}
+    ${ANAM.map(([sec, cs]) => { const l = cs.map(c => [c[1], valor(c)]).filter(y => y[1]); return l.length ? `<h4>${sec}</h4><dl class="anam-v">${l.map(([r, h]) => `<dt>${r}</dt><dd>${h}</dd>`).join('')}</dl>` : ''; }).join('')}
+    ${x.editadoEm ? `<p class="mu small">Editada em ${dataMedia(x.editadoEm)} por ${esc(curto((user(x.editadoPor) || {}).nome) || '—')}</p>` : ''}
+    <div class="acoes-grade">
+      ${podeEditarAnam(x) ? `<button class="btn pri" data-act="editAnam" data-id="${x.id}">Editar</button>` : ''}
+      <button class="btn" data-act="imprimirAnam" data-id="${x.id}">Imprimir</button>
+      ${x.atendId && byId(DB.atend, x.atendId) ? `<button class="btn" data-act="verAg" data-id="${x.atendId}">Ver a consulta</button>` : ''}
+      <button class="btn" data-act="verPac" data-id="${an.id}">Ficha do paciente</button>
+    </div>`);
+};
+ACT.imprimirAnam = () => { document.body.classList.add('imprimindo'); window.print(); setTimeout(() => document.body.classList.remove('imprimindo'), 500); };
 ACT.agStatus = async (id, el) => {
   const a = byId(DB.atend, id), st = el.dataset.v;
   if (!a || !podeAgendarPara(a.vetId)) return;
@@ -779,6 +964,11 @@ ACT.agStatus = async (id, el) => {
     const i = pacInfo(pacote(a.pacoteId));
     toast(i.restam <= 0 ? 'Atendido. Esse pacote terminou.' : i.restam <= 2 ? `Atendido. ${i.restam === 1 ? 'Falta 1 sessão' : 'Faltam 2 sessões'} para o pacote acabar.` : 'Atendido.');
   } else toast(STATUS[st] + '.');
+  /* atendido: já abre a anamnese (consulta inicial) ou a evolução da sessão */
+  if (st === 'atendido') {
+    if (ehAvaliacao(a)) { if (!anamDoAtend(a.id)) ACT.novaAnam(a.id); }
+    else if (!a.evo) ACT.formEvo(a.id);
+  }
 };
 ACT.agEditar = id => {
   const a = byId(DB.atend, id); if (!a) return;
@@ -858,7 +1048,7 @@ function listaPac() {
   }).join('')}</div>`;
 }
 INP.buscaPac = el => { BUSCA = el.value; const l = $('#listaPac'); if (l) l.innerHTML = listaPac(); };
-ACT.verPac = id => { if (!animal(id)) return; PID = id; fechar(); ir('paciente'); };
+ACT.verPac = id => { if (!animal(id)) return; if (PID !== id) EVO_TODAS = false; PID = id; fechar(); ir('paciente'); };
 
 VIEWS.paciente = () => {
   const a = animal(PID);
@@ -894,6 +1084,8 @@ VIEWS.paciente = () => {
       <p>${a.obs ? esc(a.obs).replace(/\n/g, '<br>') : '<span class="mu">Sem observações.</span>'}</p>
       <p class="mu small">Veterinária responsável: ${v ? esc(v.nome) : '—'}</p>
     </section>
+    ${cardAnamnese(a)}
+    ${cardEvolucao(a, ats)}
     <section class="card larga">
       <h3>Pacotes</h3>
       ${paks.length ? paks.map(p => linhaPacote(p)).join('') : vazio('Nenhum pacote ainda.')}
@@ -908,11 +1100,53 @@ VIEWS.paciente = () => {
     </section>
   </div>`;
 };
+/* ficha: anamnese mais recente */
+function cardAnamnese(a) {
+  const l = anamnesesDe(a.id), x = l[0];
+  if (!x) return `<section class="card larga"><div class="cab-s"><h3>Anamnese</h3></div>
+    <div class="pront vazio-p"><p>Ainda sem anamnese. Ela é preenchida na consulta de avaliação, ou aqui a qualquer momento.</p><button class="btn pri sm" data-act="novaAnamPac">${IC.mais}Preencher anamnese</button></div></section>`;
+  const v = user(x.vetId) || {};
+  const it = [['Queixa', x.queixa], ['Diagnóstico', x.diagnostico], ['Cirurgia', x.cirurgia], ['Marcha', x.marcha], ['Objetivos', x.objetivos], ['Frequência', x.frequencia]].filter(y => y[1]);
+  return `<section class="card larga"><div class="cab-s"><h3>Anamnese</h3><span class="mu small">${dataMedia(x.data)} · ${esc(curto(v.nome) || '')}</span></div>
+    <div class="anam-r">${dorChip(x.dor)}${terChips(x.terapias)}</div>
+    <dl class="anam-v">${it.map(([r, t]) => `<dt>${r}</dt><dd>${txtBr(t)}</dd>`).join('')}</dl>
+    <div class="linha-b"><button class="btn sm pri" data-act="verAnam" data-id="${x.id}">Ver completa</button><button class="btn sm" data-act="novaAnamPac">${IC.mais}Nova anamnese</button>
+    ${l.length > 1 ? l.slice(1).map(y => `<button class="btn sm" data-act="verAnam" data-id="${y.id}">De ${dataMedia(y.data)}</button>`).join('') : ''}</div>
+  </section>`;
+}
+/* ficha: linha do tempo da evolução, com a dor sessão a sessão */
+let EVO_TODAS = false;
+function cardEvolucao(a, ats) {
+  const evs = ats.filter(x => x.evo).sort((x, y) => y.inicio - x.inicio);
+  const pend = ats.filter(x => x.status === 'atendido' && !x.evo && !ehAvaliacao(x) && podeAgendarPara(x.vetId)).length;
+  const anam = anamnesesDe(a.id)[0];
+  const dores = evs.slice().reverse().filter(x => x.evo.dor !== null && x.evo.dor !== undefined);
+  const ini = anam && anam.dor !== null && anam.dor !== undefined ? anam.dor : dores.length ? dores[0].evo.dor : null;
+  const ult = dores.length ? dores[dores.length - 1].evo.dor : null;
+  const trilha = (anam && anam.dor != null ? [['aval.', anam.dor]] : []).concat(dores.slice(-11).map(x => [dataCurta(x.inicio), x.evo.dor]));
+  const vis = EVO_TODAS ? evs : evs.slice(0, 4);
+  return `<section class="card larga"><div class="cab-s"><h3>Evolução <span class="cont">${evs.length}</span></h3>${pend ? `<span class="tag alerta">${pend} sem registro</span>` : ''}</div>
+    ${trilha.length > 1 ? `<div class="dor-trilha"><p class="mu small">Dor ao longo do tratamento: <b class="${ult < ini ? 'pos' : ult > ini ? 'neg' : ''}">${ini} → ${ult}</b></p>
+      <div class="dor-pts">${trilha.map(([d, n]) => `<span title="${d}: dor ${n}/10" style="--c:${corDor(n)}"><i>${n}</i><small>${d}</small></span>`).join('')}</div></div>` : ''}
+    ${evs.length ? `<div class="evo-l">${vis.map(x => {
+      const v = user(x.vetId) || {}, e = x.evo;
+      return `<button class="evo" data-act="verAg" data-id="${x.id}">
+        <div class="evo-cab"><b>${dataCurta(x.inicio)}</b><span class="mu">${esc((tipo(x.tipoId) || {}).nome || '')}${x.pacoteId ? ' · ' + sessaoNum(x) : ''}</span><span class="mu"><i class="pt" style="background:${v.cor}"></i>${esc(curto(v.nome))}</span></div>
+        <div class="chips-ev">${estadoChip(e.estado)}${dorChip(e.dor)}</div>
+        ${terChips(e.terapias)}
+        ${e.exercicios ? `<p>${esc(e.exercicios)}</p>` : ''}${e.resposta ? `<p class="mu">${esc(e.resposta)}</p>` : ''}
+      </button>`;
+    }).join('')}</div>
+    ${evs.length > 4 ? `<button class="lnk" data-act="evoTodas">${EVO_TODAS ? 'Mostrar menos' : `Ver todas as ${evs.length} evoluções`}</button>` : ''}`
+    : vazio('As evoluções aparecem aqui conforme as sessões são registradas.')}
+  </section>`;
+}
+ACT.evoTodas = () => { EVO_TODAS = !EVO_TODAS; render(); };
 function linhaAt(a) {
   const ti = tipo(a.tipoId) || {}, v = user(a.vetId) || {};
   return `<button class="item at" data-act="verAg" data-id="${a.id}">
     <div class="dt"><b>${dataCurta(a.inicio)}</b><small>${hora(a.inicio)}</small></div>
-    <div class="item-c"><b>${esc(ti.nome || '')}${a.pacoteId ? ` <span class="mu">· ${sessaoNum(a)}</span>` : ''}</b><small><i class="pt" style="background:${v.cor}"></i>${esc(curto(v.nome))}</small>${a.obs ? `<small class="obs">${esc(a.obs)}</small>` : ''}</div>
+    <div class="item-c"><b>${esc(ti.nome || '')}${a.pacoteId ? ` <span class="mu">· ${sessaoNum(a)}</span>` : ''}</b><small><i class="pt" style="background:${v.cor}"></i>${esc(curto(v.nome))}</small>${a.evo ? `<small class="obs">${esc([ESTADOS[a.evo.estado], a.evo.dor != null ? `dor ${a.evo.dor}/10` : '', a.evo.exercicios].filter(Boolean).join(' · '))}</small>` : ehAvaliacao(a) && anamDoAtend(a.id) ? '<small class="obs">anamnese registrada</small>' : a.obs ? `<small class="obs">${esc(a.obs)}</small>` : ''}</div>
     <span class="st st-${a.status}">${STATUS[a.status]}</span>
   </button>`;
 }
@@ -1270,6 +1504,10 @@ VIEWS.ajustes = () => {
         <div><span>Falta desconta do pacote</span><b>${c.faltaDesconta ? 'sim, por padrão' : 'pergunta na hora'}</b></div>
       </div>
     </section>
+    <section class="card"><div class="cab-s"><h3>Terapias do prontuário</h3><button class="btn sm" data-act="formTerapias">Editar</button></div>
+      <p class="mu small">Aparecem para marcar na anamnese e na evolução de cada sessão.</p>
+      ${terChips(terapias())}
+    </section>
     <section class="card"><h3>Backup</h3>
       <p class="mu small">Os dados ficam neste navegador. Baixe uma cópia de vez em quando.</p>
       <div class="linha-b"><button class="btn" data-act="backup">Baixar backup</button><label class="btn">Restaurar<input type="file" accept=".json,application/json" data-change="restaurar" hidden></label></div>
@@ -1278,7 +1516,7 @@ VIEWS.ajustes = () => {
       <ul class="pontos">
         <li>Ver e organizar a sua agenda (as agendas das outras ficam só com a administração).</li>
         <li>Agendar, remarcar, cancelar e bloquear horários na sua agenda.</li>
-        <li>Cadastrar pacientes, vender pacotes e anotar as sessões.</li>
+        <li>Cadastrar pacientes, vender pacotes e preencher o prontuário: anamnese na consulta inicial e evolução em cada sessão.</li>
         <li>${c.vetCaixa ? 'Ver e lançar no caixa.' : 'O caixa fica com a administração.'}</li>
       </ul>
     </section>`}
@@ -1320,6 +1558,15 @@ FORM.salvaUser = f => {
   }
   save(); fechar(); render(); toast('Equipe atualizada.');
 };
+ACT.formTerapias = () => modal(`<form class="frm" data-form="salvaTerapias">${cabModal('Terapias do prontuário')}
+    <label>Uma por linha<textarea name="l" rows="12">${esc(terapias().join('\n'))}</textarea></label>
+    <div class="acoes"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn pri">Salvar</button></div>
+  </form>`);
+FORM.salvaTerapias = f => {
+  const l = [...new Set(f.l.value.split('\n').map(x => x.trim().slice(0, 40)).filter(Boolean))];
+  if (!l.length) return toast('Deixe pelo menos uma terapia.');
+  DB.config.terapias = l; save(); fechar(); render(); toast('Terapias salvas.');
+};
 ACT.formTipo = id => {
   const t = id ? tipo(id) : null;
   modal(`<form class="frm" data-form="salvaTipo" data-id="${t ? t.id : ''}">${cabModal(t ? 'Editar atendimento' : 'Novo tipo de atendimento')}
@@ -1329,12 +1576,13 @@ ACT.formTipo = id => {
       <label>Valor avulso<input name="valor" inputmode="decimal" value="${t ? fmtN(t.valor) : '0,00'}"></label>
     </div>
     <label class="chk"><input type="checkbox" name="usaPacote" ${t && t.usaPacote ? 'checked' : ''}> Conta como sessão de pacote</label>
+    <label class="chk"><input type="checkbox" name="anamnese" ${t && t.anamnese ? 'checked' : ''}> É consulta inicial (pede a anamnese)</label>
     <label class="chk"><input type="checkbox" name="ativo" ${!t || t.ativo ? 'checked' : ''}> Ativo</label>
     <div class="acoes"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn pri">Salvar</button></div>
   </form>`);
 };
 FORM.salvaTipo = f => {
-  const d = { nome: f.nome.value.trim(), dur: Math.max(5, parseInt(f.dur.value, 10) || 30), valor: num(f.valor.value), usaPacote: f.usaPacote.checked, ativo: f.ativo.checked };
+  const d = { nome: f.nome.value.trim(), dur: Math.max(5, parseInt(f.dur.value, 10) || 30), valor: num(f.valor.value), usaPacote: f.usaPacote.checked, anamnese: f.anamnese.checked, ativo: f.ativo.checked };
   const t = f.dataset.id && tipo(f.dataset.id);
   if (t) Object.assign(t, d); else DB.tipos.push(Object.assign({ id: uid() }, d));
   save(); fechar(); render();
@@ -1421,7 +1669,7 @@ CHG.restaurar = el => {
    DEMONSTRAÇÃO (dados fictícios)
    ============================================================= */
 function gerarDemo() {
-  DB = novoDB(); DB.demo = true;
+  DB = novoDB(); DB.demo = true; DB.demoVer = DEMO_VER;
   let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const mk = (nome, role, atende, cor, cod) => { const salt = uid() + Math.random(); const u = { id: uid() + DB.users.length, nome, role, atende, cor, salt, hash: hashCodigo(cod, salt), ativo: true, criadoEm: Date.now() }; DB.users.push(u); return u; };
   const rec = mk('Recepção', 'adm', false, '#7d8a80', '111111');
@@ -1450,6 +1698,62 @@ function gerarDemo() {
     ['Eduardo Freitas', '(43) 90000-0118', [['Apolo', 'Cachorro', 'Husky Siberiano', 'Macho', 'Lesão de ligamento cruzado, tratamento conservador.', 24]]],
     ['Aline Barros', '(43) 90000-0119', [['Dudu', 'Cachorro', 'Lhasa Apso', 'Macho', 'Hérnia de disco cervical; controle de dor.', 7]]]
   ];
+  /* prontuário fictício: [diagnóstico, cirurgia, marcha, dor na avaliação, objetivos] */
+  const CLIN = {
+    Thor: ['Ruptura do ligamento cruzado cranial, joelho direito', 'TPLO no joelho direito há 3 semanas', 'Claudicação moderada', 6, 'Voltar a apoiar o membro e ganhar massa muscular na coxa'],
+    Mel: ['Doença do disco intervertebral (T12-T13)', 'Hemilaminectomia há 1 mês', 'Não anda sozinho', 4, 'Recuperar a marcha sem apoio e a propriocepção'],
+    Nina: ['Fratura de fêmur esquerdo consolidada', 'Osteossíntese com placa há 2 meses', 'Claudicação leve', 3, 'Recuperar a massa muscular e a amplitude do quadril'],
+    Bob: ['Displasia coxofemoral leve', 'Não', 'Claudicação leve', 4, 'Controlar a dor e fortalecer os membros pélvicos'],
+    Zeus: ['Displasia coxofemoral bilateral', 'Não', 'Claudicação moderada', 7, 'Controlar a dor, fortalecer e perder 3 kg'],
+    Luna: ['Tendinite bicipital, membro torácico esquerdo', 'Não', 'Claudicação leve', 5, 'Reduzir a inflamação e voltar ao agility aos poucos'],
+    Fred: ['Extrusão de disco (T13-L1)', 'Hemilaminectomia há 3 semanas', 'Não anda sozinho', 5, 'Voltar a andar sem apoio; cuidado com calor (braquicefálico)'],
+    Mia: ['Obesidade (escore 8 de 9) com dor articular', 'Não', 'Normal', 3, 'Perder 1,5 kg com segurança e melhorar a mobilidade'],
+    Toby: ['Artrose nos cotovelos', 'Não', 'Claudicação moderada', 6, 'Conforto, controle da dor e manter os passeios'],
+    Pipoca: ['Luxação de patela grau III, joelho esquerdo', 'Trocleoplastia e transposição da tuberosidade há 4 semanas', 'Claudicação moderada', 5, 'Apoio total do membro e joelho estável'],
+    Amora: ['Idosa com artrose generalizada', 'Não', 'Claudicação leve', 4, 'Manter a mobilidade e a qualidade de vida'],
+    Bento: ['Fratura de tíbia direita após atropelamento', 'Osteossíntese há 6 semanas', 'Claudicação grave', 6, 'Voltar a apoiar o membro pélvico direito'],
+    Max: ['Displasia de cotovelo (fragmentação do processo coronoide)', 'Artroscopia bilateral há 5 semanas', 'Claudicação moderada', 5, 'Fortalecer os membros torácicos e reduzir a dor'],
+    Frida: ['Paraparesia por mielopatia compressiva', 'Não', 'Não anda sozinho', 3, 'Estimular a marcha e evitar atrofia'],
+    Simba: ['Fratura de pelve', 'Osteossíntese de ílio há 4 semanas', 'Claudicação moderada', 5, 'Recuperar a marcha e a massa muscular'],
+    Cacau: ['Luxação de patela bilateral grau II', 'Não', 'Claudicação leve', 3, 'Fortalecer o quadríceps e estabilizar as patelas'],
+    Pandora: ['Fraqueza dos membros pélvicos após pododermatite', 'Não', 'Claudicação leve', 3, 'Recuperar a força e o apoio correto das patas'],
+    Apolo: ['Ruptura parcial do ligamento cruzado, tratamento conservador', 'Não', 'Claudicação leve', 4, 'Estabilizar o joelho com fortalecimento, evitando cirurgia'],
+    Dudu: ['Hérnia de disco cervical (C3-C4)', 'Não', 'Normal', 6, 'Controlar a dor cervical e evitar recidiva'],
+    Kiara: ['Fraqueza nos membros pélvicos, em investigação', 'Não', 'Claudicação leve', 4, 'Investigar a causa e fortalecer']
+  };
+  const CAT = { Mel: 'neuro', Fred: 'neuro', Frida: 'neuro', Dudu: 'neuro', Kiara: 'neuro', Zeus: 'cron', Bob: 'cron', Toby: 'cron', Amora: 'cron', Luna: 'cron', Mia: 'cron', Pandora: 'cron' };
+  const PLANO = { orto: ['Cinesioterapia', 'Hidroesteira', 'Laser', 'Propriocepção'], neuro: ['Cinesioterapia', 'Eletroterapia', 'Hidroesteira', 'Propriocepção'], cron: ['Hidroesteira', 'Laser', 'Termoterapia', 'Massagem'] };
+  const MED = { orto: 'Meloxicam a cada 24 h até o fim do mês; dipirona se tiver dor', neuro: 'Gabapentina a cada 12 h; prednisolona em redução', cron: 'Condroitina e glucosamina todo dia; dipirona se tiver dor' };
+  const EXAME = { orto: 'Raio-X do membro no pós-operatório', neuro: 'Tomografia da coluna', cron: 'Raio-X das articulações; hemograma e bioquímico normais' };
+  const ENC = ['Veterinário clínico da família', 'Ortopedista que fez a cirurgia', 'Neurologista', 'Veio por indicação de outro tutor'];
+  const AMB = ['Casa com piso cerâmico e uma escada', 'Apartamento com piso laminado; sobe no sofá e na cama', 'Casa com quintal de grama'];
+  const EXER = {
+    orto: ['Hidroesteira 12 min, água na altura do joelho, velocidade baixa.', 'Senta-levanta 3x8; transferência de peso com o membro bom elevado, 5x10 s.', 'Cavaletes baixos, 4 passagens; caminhada em rampa leve 5 min.', 'Laser no joelho; flexão e extensão passivas 3x15 e alongamento.'],
+    neuro: ['Estação assistida na bola 3x1 min; estímulo do reflexo flexor.', 'Hidroesteira 8 min com apoio; eletroestimulação nos membros pélvicos 15 min.', 'Propriocepção no colchonete e no disco de equilíbrio; pedalagem passiva 3x20.', 'Caminhada assistida com faixa 5 min; tapete de texturas.'],
+    cron: ['Hidroesteira 15 min; laser nas articulações.', 'Compressa morna 10 min antes; caminhada em zigue-zague entre cones.', 'Magnetoterapia 20 min; massagem e alongamentos leves.', 'Fortalecimento com os membros da frente elevados, 3x10.']
+  };
+  const RESP = ['Colaborou bem, sem sinal de dor nos exercícios.', 'Cansou na metade da esteira; reduzir o tempo na próxima.', 'Apoio do membro mais firme que na última sessão.', 'Agitado no início, depois relaxou.', 'Tutor conta que voltou a subir no sofá.', 'Um pouco dolorido no começo; melhorou depois do laser.'];
+  const CASA = ['Manter senta-levanta 2 vezes ao dia.', 'Evitar escada e piso liso; tapetes no corredor.', 'Compressa morna 10 min à noite.'];
+  const anamDemo = (an, at, v, sess, freq) => {
+    const c = CLIN[an.nome]; if (!c) return 5;
+    const cat = CAT[an.nome] || 'orto', n = DB.anamneses.length;
+    DB.anamneses.push({ id: 'am' + n + uid(), animalId: an.id, atendId: at.id, vetId: v.id, data: at.inicio, queixa: an.obs, diagnostico: c[0], cirurgia: c[1], encaminhado: ENC[n % ENC.length],
+      exames: EXAME[cat], medicacoes: MED[cat], doencas: n % 4 === 1 ? 'Alergia alimentar (frango)' : '', ambiente: AMB[n % AMB.length],
+      atividade: cat === 'cron' ? 'Passeios curtos, 2 vezes ao dia' : 'Repouso; passeios só na guia', alimentacao: 'Ração seca, 2 refeições por dia',
+      peso: an.peso || null, escore: an.nome === 'Mia' ? '8' : String(4 + n % 3), marcha: c[2], proprio: cat === 'neuro' ? 'Diminuída' : 'Normal', dor: c[3], postura: cat === 'neuro' ? 'Cifose leve' : '',
+      amplitude: cat === 'orto' ? 'Flexão do joelho reduzida, cerca de 90°; extensão completa' : cat === 'cron' ? 'Extensão do quadril reduzida, com dor no fim do movimento' : '',
+      musculatura: cat === 'neuro' ? 'Atrofia dos membros pélvicos' : 'Atrofia leve na coxa do membro afetado',
+      neuro: cat === 'neuro' ? 'Reflexo patelar aumentado; dor profunda presente' : 'Sem alterações',
+      objetivos: c[4], terapias: PLANO[cat], frequencia: freq, sessoesPrev: sess || null, casa: CASA[n % CASA.length], criadoEm: at.inicio + 50 * 6e4, criadoPor: v.id });
+    return c[3];
+  };
+  const evoDemo = (nome, j, sess, dor0, s, vid) => {
+    const cat = CAT[nome] || 'orto', r = rnd();
+    const estado = r < 0.62 ? 'melhor' : r < 0.9 ? 'igual' : 'pior';
+    const dor = Math.max(0, Math.min(10, Math.round(dor0 - (dor0 - 1) * Math.min(1, j / sess * 1.4) + (rnd() - 0.5) * 1.2 + (estado === 'pior' ? 1 : 0))));
+    const ter = PLANO[cat].filter(() => rnd() < 0.7);
+    return { estado, dor, terapias: ter.length ? ter : PLANO[cat].slice(0, 2), exercicios: EXER[cat][j % 4], resposta: RESP[Math.floor(rnd() * RESP.length)], casa: j % 3 === 0 ? CASA[j % CASA.length] : '', em: s + 50 * 6e4, por: vid };
+  };
   const agora = Date.now(), hoje = dia0(), seg = semana0(hoje);
   const horas = [8, 14, 9, 15, 10, 16, 11, 17], usoH = [0, 0, 0];
   const padroes = [[2, 4], [1, 3, 5], [1, 4], [2, 5], [3, 5], [1, 3], [2, 4, 6]];
@@ -1466,8 +1770,9 @@ function gerarDemo() {
       DB.animais.push(an);
       const ini = addDias(seg, -7 * sem);
       const aval = addDias(ini, -4) + h * 36e5;
-      const av = { id: uid() + 'v' + k, animalId: an.id, vetId: v.id, tipoId: tAval.id, inicio: aval, dur: 60, status: aval < agora ? 'atendido' : 'agendado', pacoteId: null, valor: tAval.valor, desconta: false, obs: aval < agora ? 'Avaliação inicial: dor à palpação, amplitude reduzida. Indicado pacote de sessões.' : '', serie: null, criadoEm: aval - 3 * 864e5, criadoPor: rec.id };
+      const av = { id: uid() + 'v' + k, animalId: an.id, vetId: v.id, tipoId: tAval.id, inicio: aval, dur: 60, status: aval < agora ? 'atendido' : 'agendado', pacoteId: null, valor: tAval.valor, desconta: false, obs: '', serie: null, criadoEm: aval - 3 * 864e5, criadoPor: rec.id };
       DB.atend.push(av);
+      const dor0 = aval < agora ? anamDemo(an, av, v, sess, `${pad.length} vezes por semana`) : 5;
       if (aval < agora && k % 5 !== 4) pagar(tAval.valor, aval + 50 * 6e4, `${tAval.nome} · ${nome}`, { k: 'atend', id: av.id }, v.id, an.id);
       if (aval >= agora) { k++; return; }
       const nomeP = `Pacote ${sess} sessões`;
@@ -1484,7 +1789,7 @@ function gerarDemo() {
         const falta = passou && rnd() < 0.09;
         DB.atend.push({ id: uid() + 'x' + k + '_' + j, animalId: an.id, vetId: v.id, tipoId: tp.id, inicio: s, dur: tp.dur, pacoteId: p.id, valor: null,
           status: passou ? (falta ? 'faltou' : 'atendido') : (dia0(s) <= addDias(hoje, 1) && rnd() < 0.7 ? 'confirmado' : 'agendado'), desconta: false,
-          obs: passou && !falta && rnd() < 0.4 ? ['Boa evolução, apoio melhor.', 'Esteira 10 min + cinesioterapia.', 'Um pouco de dor no início, melhorou com laser.', 'Exercícios de propriocepção. Tutor fazendo em casa.'][Math.floor(rnd() * 4)] : '',
+          obs: '', evo: passou && !falta && s < hoje ? evoDemo(nome, j, sess, dor0, s, v.id) : null,
           serie, criadoEm: p.criadoEm, criadoPor: rec.id });
       });
       k++;
@@ -1497,8 +1802,9 @@ function gerarDemo() {
     const an = { id: 'an' + i + uid(), tutorId: tu.id, nome, especie, raca, sexo, nasc: '', peso: 0, obs, vetId: v.id, criadoEm: agora }; DB.animais.push(an);
     let d = addDias(hoje, dd); while (!DB.config.dias.includes(new Date(d).getDay())) d = addDias(d, 1);
     const ini = d + h * 36e5, foi = ini + 60 * 6e4 < agora;
-    const at = { id: uid() + 'n' + i, animalId: an.id, vetId: v.id, tipoId: tAval.id, inicio: ini, dur: 60, status: foi ? 'atendido' : 'agendado', pacoteId: null, valor: tAval.valor, desconta: false, obs: foi ? 'Primeira avaliação feita. Tutor vai pensar no pacote.' : '', serie: null, criadoEm: agora, criadoPor: rec.id };
+    const at = { id: uid() + 'n' + i, animalId: an.id, vetId: v.id, tipoId: tAval.id, inicio: ini, dur: 60, status: foi ? 'atendido' : 'agendado', pacoteId: null, valor: tAval.valor, desconta: false, obs: '', serie: null, criadoEm: agora, criadoPor: rec.id };
     DB.atend.push(at);
+    if (foi) anamDemo(an, at, v, 0, '');
     if (foi) pagar(tAval.valor, ini + 55 * 6e4, `${tAval.nome} · ${nome}`, { k: 'atend', id: at.id }, v.id, an.id);
   });
   /* bloqueios e despesas */
@@ -1549,7 +1855,7 @@ setInterval(() => {
 (function boot() {
   load();
   /* a demonstração se renova depois de 3 dias, para as datas ficarem sempre atuais */
-  if (MODO === 'demo' && (!DB.users.length || Date.now() - (DB.criadoEm || 0) > 3 * 864e5)) gerarDemo();
+  if (MODO === 'demo' && (!DB.users.length || DB.demoVer !== DEMO_VER || Date.now() - (DB.criadoEm || 0) > 3 * 864e5)) gerarDemo();
   try {
     const s = JSON.parse(localStorage.getItem(SKEY) || 'null');
     if (s && s.modo === MODO && s.ate > Date.now()) { const u = user(s.uid); if (u && u.ativo) ME = u; }

@@ -430,3 +430,70 @@ button.item:hover{background:var(--bg)}
 @media (max-width:640px){
   .frm input:not([type=checkbox]):not([type=radio]),.frm select,.frm textarea,.busca,.datas input{font-size:16px}
 }
+
+/* ---------- prontuário ---------- */
+.g2 .cheia{grid-column:1/-1}
+.obs-ag{font-size:13.5px;color:var(--mu);background:var(--bg);border-radius:12px;padding:8px 12px;margin:-4px 0 12px}
+.obs-ag b{color:var(--tx)}
+.pront{border:1px solid var(--linha);border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;flex-direction:column;gap:7px;font-size:14.5px}
+.pront h4{margin:0}
+.pront .cab-s{flex-wrap:wrap;justify-content:flex-start;gap:6px 10px}
+.pront p{margin:0}
+.pront .linha-b{margin:2px 0 0}
+.pront.vazio-p{border-style:dashed;background:var(--bg);align-items:flex-start}
+.pront.vazio-p p{color:var(--mu);font-size:14px}
+.chips-ev{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dor-c{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--tx);background:var(--surf);border:1px solid var(--linha);border-radius:999px;padding:2px 9px 2px 7px;white-space:nowrap}
+.dor-c::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--c)}
+.estado{font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.estado.e-melhor{background:var(--verde-cl);color:var(--verde-esc)}
+.estado.e-igual{background:var(--linha2);color:var(--mu)}
+.estado.e-pior{background:#fbe7e5;color:var(--neg)}
+.ter-l{display:flex;flex-wrap:wrap;gap:5px}
+.ter-l span{font-size:12px;font-weight:700;color:#5c4a80;background:var(--lilas-cl);border-radius:999px;padding:2px 9px}
+/* escala de dor 0-10 */
+.escala-dor{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px}
+.frm .escala-dor label{display:block;position:relative}
+.escala-dor input{position:absolute;opacity:0;pointer-events:none}
+.escala-dor span{display:grid;place-items:center;height:36px;border-radius:10px;border:1px solid var(--linha);background:var(--surf);font-weight:800;font-size:14px;cursor:pointer;color:var(--tx);border-bottom:3px solid var(--c)}
+.escala-dor input:checked+span{background:var(--c);border-color:var(--c);color:#fff}
+.escala-dor input:focus-visible+span{box-shadow:0 0 0 3px var(--verde-cl)}
+.escala-leg{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mu);margin-top:3px}
+/* como chegou */
+.estados{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.frm .estados label{display:block;position:relative}
+.estados input{position:absolute;opacity:0;pointer-events:none}
+.estados span{display:block;text-align:center;padding:9px 6px;border-radius:12px;border:1px solid var(--linha);background:var(--surf);font-weight:800;cursor:pointer;font-size:14px}
+.estados .e-melhor input:checked+span{background:var(--verde);border-color:var(--verde);color:#fff}
+.estados .e-igual input:checked+span{background:#7d8a80;border-color:#7d8a80;color:#fff}
+.estados .e-pior input:checked+span{background:var(--neg);border-color:var(--neg);color:#fff}
+.estados input:focus-visible+span{box-shadow:0 0 0 3px var(--verde-cl)}
+/* leitura da anamnese */
+.anam-v{display:grid;grid-template-columns:minmax(110px,180px) 1fr;gap:6px 14px;margin:4px 0 12px;font-size:14.5px}
+.anam-v dt{color:var(--mu);font-weight:700;font-size:13px;padding-top:1px}
+.anam-v dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.anam-r{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px}
+@media (max-width:640px){.anam-v{grid-template-columns:1fr;gap:1px}.anam-v dd{margin-bottom:7px}}
+/* linha do tempo da evolução */
+.dor-trilha{margin:2px 0 12px}
+.dor-trilha p{margin:0 0 6px}
+.dor-pts{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.dor-pts span{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:38px}
+.dor-pts i{font-style:normal;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;font-weight:800;font-size:13px}
+.dor-pts small{font-size:10.5px;color:var(--mu)}
+.evo-l{display:flex;flex-direction:column}
+.evo{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;background:none;border:0;border-left:3px solid var(--verde-cl);padding:9px 4px 11px 12px;margin-left:2px;cursor:pointer;color:inherit;font-size:14px}
+.evo+.evo{border-top:1px solid var(--linha2)}
+.evo:hover{background:var(--bg)}
+.evo p{margin:0}
+.evo-cab{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.evo-cab b{font-size:14px}
+.evo-cab .pt{margin-right:4px}
+.item-c .obs{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* impressão da anamnese */
+@media print{
+  body.imprimindo>*:not(#modal){display:none!important}
+  body.imprimindo #modal{position:static;display:block}
+  body.imprimindo .veu,body.imprimindo .acoes-grade,body.imprimindo .sh-cab .x{display:none!important}
+  body.imprimindo .sheet{max-height:none;overflow:visible;box-shadow:none;border-radius:0;width:auto;padding:0;animation:none}
+}
