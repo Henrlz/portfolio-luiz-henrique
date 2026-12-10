@@ -48,6 +48,7 @@ function num(v) {
   if (typeof v === 'number') return v;
   v = String(v || '').trim().replace(/\s|R\$/g, '');
   if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, '');   // "1.500" = mil e quinhentos
   const n = parseFloat(v);
   return isNaN(n) ? 0 : r2(n);
 }
@@ -158,6 +159,7 @@ function load() {
   const base = novoDB();
   for (const k in base) if (DB[k] === undefined) DB[k] = base[k];
   DB.animais.forEach(a => { if (a.especie === 'Cão') a.especie = 'Cachorro'; });
+  DB.users.forEach(u => { if (!/^#[0-9a-f]{3,8}$/i.test(u.cor || '')) u.cor = '#3e8e55'; });   // cor vai para style: só hex
   DB.config = Object.assign(configPadrao(), DB.config || {});
 }
 function save() {
@@ -176,6 +178,13 @@ const podeCaixa = () => isAdm() || (!!ME && DB.config.vetCaixa);
 const podeAgendarPara = vid => isAdm() || (!!ME && vid === ME.id);
 const vetsVisiveis = () => isAdm() ? vets() : vets().filter(v => v.id === ME.id);   // veterinária só vê a própria agenda
 const vetsAgendaveis = () => vets().filter(v => podeAgendarPara(v.id));
+/* opções de veterinária para um select: mantém a atual mesmo se foi desativada, para não trocar em silêncio */
+function vetOpts(atual, base) {
+  const l = (base || vetsAgendaveis()).map(v => [v.id, v.nome]);
+  const u = atual && user(atual);
+  if (u && !l.some(o => o[0] === u.id) && (base || podeAgendarPara(u.id))) l.push([u.id, `${u.nome} (inativa)`]);
+  return l;
+}
 const ativoSt = a => a.status === 'agendado' || a.status === 'confirmado';
 
 /* pacote: sessões feitas, marcadas e livres; pagamentos vêm do caixa */
@@ -362,7 +371,7 @@ function boasVindas(u) {
   d.addEventListener('click', sai);
   setTimeout(sai, 2600);
 }
-function sair() { ME = null; PIN = ''; localStorage.removeItem(SKEY); fechar(); render(); }
+function sair() { ME = null; PIN = ''; localStorage.removeItem(SKEY); fechar(); const d = $('#dlg'); d.classList.remove('on'); d.innerHTML = ''; d.onclick = null; render(); }
 function setModo(m) {
   MODO = m; localStorage.setItem(MKEY, m); localStorage.removeItem(SKEY);
   ME = null; PIN = ''; ERROS = 0; load();
@@ -395,7 +404,8 @@ VIEWS.agenda = () => {
   if (!vs.length) return `<div class="cab-v"><h1>Agenda</h1></div><div class="card">${vazio(isAdm() ? 'Ninguém atende ainda. Cadastre as veterinárias em <b>Ajustes › Equipe</b>.' : 'Nenhuma veterinária cadastrada.')}</div>`;
   const most = vs.filter(v => !AG.ocultos.includes(v.id));
   const s0 = semana0(AG.data);
-  const tit = AG.modo === 'dia' ? dataLonga(AG.data)
+  const tit = AG.modo === 'dia'
+    ? `<span class="t-l">${dataLonga(AG.data)}</span><span class="t-c">${DIAS[new Date(AG.data).getDay()]}, ${new Date(AG.data).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '')}</span>`
     : `${dataCurta(s0)} a ${dataCurta(addDias(s0, 6))}`;
   const hoje = AG.modo === 'dia' ? AG.data === dia0() : s0 === semana0(Date.now());
   return `<div class="ola"><h1>${saud()}, ${esc(curto(ME.nome))}</h1><p>${resumoHoje(ME)}</p></div>
@@ -580,7 +590,7 @@ function formAg() {
     ${cabModal(editando ? 'Remarcar ou editar' : 'Novo agendamento')}
     <div class="campo"><span>Paciente</span>${an ? pacienteEscolhido(an, editando ? '' : 'faTroca') : buscaAnimal('fa')}</div>
     <div class="g2">
-      <label>Veterinária<select name="vetId" data-change="fa">${opts(vetsAgendaveis().map(v => [v.id, v.nome]), FA.vetId)}</select></label>
+      <label>Veterinária<select name="vetId" data-change="fa">${opts(vetOpts(FA.vetId), FA.vetId)}</select></label>
       <label>Atendimento<select name="tipoId" data-change="fa">${opts(tipos.map(x => [x.id, x.nome]), FA.tipoId)}</select></label>
       <label>Data<input type="date" name="data" value="${FA.data}" data-change="fa" required></label>
       <label>Horário<input type="time" name="hora" value="${FA.hora}" step="300" data-change="fa" required></label>
@@ -592,7 +602,7 @@ function formAg() {
     ${!editando ? `<div class="repetir">
       <label class="chk"><input type="checkbox" name="repetir" data-change="fa" ${FA.repetir ? 'checked' : ''}> Repetir toda semana</label>
       ${FA.repetir ? `<div class="dias">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="dchip"><input type="checkbox" name="dia" value="${d}" data-change="faDia" ${FA.dias.includes(d) ? 'checked' : ''}><span>${DIAS[d]}</span></label>`).join('')}</div>
-        <label class="qtd">Quantas sessões no total<input type="number" name="qtd" value="${FA.qtd}" min="1" max="60" data-change="fa"></label>
+        <label class="qtd">Quantas sessões no total<input type="number" name="qtd" value="${FA.qtd}" min="1" max="100" data-change="fa"></label>
         ${pInfo ? `<p class="mu small">O pacote tem ${pInfo.livres} ${pInfo.livres === 1 ? 'sessão' : 'sessões'} para marcar.</p>` : ''}` : ''}
     </div>` : ''}
     <label>Observação<textarea name="obs" rows="2" data-change="fa" placeholder="Opcional">${esc(FA.obs)}</textarea></label>
@@ -607,7 +617,7 @@ CHG.fa = el => {
     const t = tipo(FA.tipoId);
     if (t) { FA.dur = t.dur; FA.valor = t.valor; }
     const paks = FA.animalId ? pacotesAbertos(FA.animalId) : [];
-    const p = paks.find(x => pacInfo(x).livres > 0) || paks[0];
+    const p = paks.find(x => x.id === FA.pacoteId) || paks.find(x => pacInfo(x).livres > 0) || paks[0];   // mantém o pacote atual
     FA.pacoteId = t && t.usaPacote && p ? p.id : '';
     if (FA.pacoteId) FA.qtd = Math.max(1, pacInfo(p).livres);
   }
@@ -619,7 +629,8 @@ CHG.fa = el => {
 };
 CHG.faDia = el => { const d = +el.value; FA.dias = el.checked ? FA.dias.concat(d) : FA.dias.filter(x => x !== d); };
 ACT.faTroca = () => { FA.animalId = ''; FA.pacoteId = ''; formAg(); };
-ACT.venderDoAg = () => { const id = FA.animalId; fechar(); venderPacote(id, true); };
+ACT.venderDoAg = () => venderPacote(FA.animalId, Object.assign({}, FA));   // volta ao agendamento depois de vender
+ACT.fpVoltaAg = () => { FA = FP.voltarAg; formAg(); };
 INP.acharAnimal = el => {
   const q = norm(el.value), qd = dig(el.value), alvo = el.dataset.alvo, box = $('#res-' + alvo);
   if (!box) return;
@@ -647,12 +658,13 @@ FORM.salvaAg = async f => {
   if (!ed && fd.get('repetir')) {
     const dias = fd.getAll('dia').map(Number);
     if (!dias.length) return toast('Escolha os dias da semana.');
-    datas = gerarDatas(ini, dias, Math.min(60, Math.max(1, parseInt(fd.get('qtd'), 10) || 1)));
+    datas = gerarDatas(ini, dias, Math.min(100, Math.max(1, parseInt(fd.get('qtd'), 10) || 1)));
     if (!datas.length) return toast('Nenhuma data encontrada.');
   }
+  if (!ed && datas[0] < Date.now() - 30 * 6e4 && !await perguntar(`${datas.length > 1 ? 'A primeira data' : 'Esse horário'} (${dataCurta(datas[0])}, às ${hora(datas[0])}) já passou. Registrar mesmo assim?`, 'Registrar')) return;
   const conf = datas.filter(s => conflito(vetId, s, dur, ed ? ed.id : ''));
   if (conf.length) {
-    const nv = curto(user(vetId).nome);
+    const nv = esc(curto((user(vetId) || {}).nome));
     const msg = conf.length === 1 ? `${dataLonga(conf[0])}, às ${hora(conf[0])}, ${nv} já tem atendimento ou bloqueio. Marcar mesmo assim, como encaixe?`
       : `${conf.length} desses horários já têm atendimento ou bloqueio na agenda de ${nv}. Marcar mesmo assim?`;
     if (!await perguntar(msg, 'Marcar mesmo assim')) return;
@@ -668,7 +680,7 @@ FORM.salvaAg = async f => {
   }
   const t = tipo(tipoId) || {};
   if (ed) {
-    Object.assign(ed, { vetId, tipoId, inicio: ini, dur, obs, pacoteId: pacoteId && cabem > 0 ? pacoteId : null, valor: pacoteId && cabem > 0 ? null : valor, editadoEm: Date.now(), editadoPor: ME.id });
+    Object.assign(ed, { vetId, tipoId, inicio: ini, dur, obs, pacoteId: pacoteId && cabem > 0 ? pacoteId : null, valor: pacoteId && cabem > 0 ? null : (pacoteId ? (t.valor || 0) : valor), editadoEm: Date.now(), editadoPor: ME.id });
   } else {
     const serie = datas.length > 1 ? uid() : null;
     datas.forEach((s, i) => {
@@ -747,6 +759,14 @@ FORM.agObs = f => { const a = byId(DB.atend, f.dataset.id); if (!a) return; a.ob
 ACT.agStatus = async (id, el) => {
   const a = byId(DB.atend, id), st = el.dataset.v;
   if (!a || !podeAgendarPara(a.vetId)) return;
+  if (a.pacoteId && !pacote(a.pacoteId)) a.pacoteId = null;   // pacote excluído
+  if (st === 'agendado' && !ativoSt(a)) {
+    if (conflito(a.vetId, a.inicio, a.dur, a.id) && !await perguntar(`Nesse horário (${dataCurta(a.inicio)}, ${hora(a.inicio)}) já tem outro atendimento ou bloqueio. Reativar mesmo assim?`, 'Reativar')) return;
+    if (a.pacoteId && !conta(a) && pacInfo(pacote(a.pacoteId)).livres === 0) {
+      if (!await perguntar('O pacote já está todo marcado. Este atendimento volta como avulso. Continuar?', 'Continuar')) return;
+      a.pacoteId = null; a.valor = (tipo(a.tipoId) || {}).valor || 0;
+    }
+  }
   if (st === 'faltou' && a.pacoteId && DB.config.faltaDesconta) a.desconta = true;
   else if (st === 'faltou' && a.pacoteId) {
     const r = await perguntar('Descontar esta sessão do pacote?<br><small class="mu">Se não descontar, ela fica livre para uma reposição.</small>', 'Descontar', 'Voltar', 'Não descontar');
@@ -755,7 +775,7 @@ ACT.agStatus = async (id, el) => {
   } else a.desconta = false;
   a.status = st; a.statusEm = Date.now(); a.statusPor = ME.id;
   save(); fechar(); render();
-  if (st === 'atendido' && a.pacoteId) {
+  if (st === 'atendido' && a.pacoteId && pacote(a.pacoteId)) {
     const i = pacInfo(pacote(a.pacoteId));
     toast(i.restam <= 0 ? 'Atendido. Esse pacote terminou.' : i.restam <= 2 ? `Atendido. ${i.restam === 1 ? 'Falta 1 sessão' : 'Faltam 2 sessões'} para o pacote acabar.` : 'Atendido.');
   } else toast(STATUS[st] + '.');
@@ -766,8 +786,8 @@ ACT.agEditar = id => {
   formAg();
 };
 ACT.agCancelar = async id => {
-  const a = byId(DB.atend, id); if (!a) return;
-  const seguintes = a.serie ? DB.atend.filter(x => x.serie === a.serie && x.id !== a.id && x.inicio > a.inicio && ativoSt(x)) : [];
+  const a = byId(DB.atend, id); if (!a || !podeAgendarPara(a.vetId)) return;
+  const seguintes = a.serie ? DB.atend.filter(x => x.serie === a.serie && x.id !== a.id && x.inicio > a.inicio && ativoSt(x) && podeAgendarPara(x.vetId)) : [];
   const r = await perguntar(`Cancelar o atendimento de ${esc((animal(a.animalId) || {}).nome)} em ${dataCurta(a.inicio)}, às ${hora(a.inicio)}?`,
     'Cancelar este', 'Voltar', seguintes.length ? `Este e os próximos ${seguintes.length}` : '');
   if (!r) return;
@@ -854,7 +874,7 @@ VIEWS.paciente = () => {
   return `<button class="voltar" data-act="ir" data-id="pacientes">${IC.ant}Pacientes</button>
   <div class="pac-topo">
     ${avatar(a, 'gd')}
-    <div class="pac-nome"><h1>${esc(a.nome)}</h1><p class="mu">${espChip(a)} ${esc(dados)}</p></div>
+    <div class="pac-nome"><h1>${esc(a.nome)}</h1><p class="mu">${espChip(a)} <span class="pac-d">${esc(dados)}</span></p></div>
     <div class="acoes-l">
       ${vetsAgendaveis().length ? `<button class="btn pri" data-act="agendarPac">${IC.agenda}Agendar</button>` : ''}
       <button class="btn" data-act="venderPac">${IC.pacote}Vender pacote</button>
@@ -902,7 +922,7 @@ function linhaPacote(p, comAnimal) {
   const fim = p.encerrado || i.restam <= 0;
   return `<button class="pk ${fim ? 'fim' : ''}" data-act="verPacote" data-id="${p.id}">
     <div class="pk-c">
-      <b>${comAnimal ? `<span class="esp-in">${espIc(an.especie)}${esc(an.nome)}</span> · ` : ''}${esc(p.nome)}${fim ? ' <span class="tag cinza">encerrado</span>' : i.restam <= 2 ? ' <span class="tag alerta">acabando</span>' : ''}</b>
+      ${comAnimal ? `<b><span class="esp-in">${espIc(an.especie)}${esc(an.nome)}</span>${fim ? ' <span class="tag cinza">encerrado</span>' : i.restam <= 2 ? ' <span class="tag alerta">acabando</span>' : ''}</b><span class="pk-n">${esc(p.nome)}</span>` : `<b>${esc(p.nome)}${fim ? ' <span class="tag cinza">encerrado</span>' : i.restam <= 2 ? ' <span class="tag alerta">acabando</span>' : ''}</b>`}
       <small><i class="pt" style="background:${v.cor}"></i>${esc(curto(v.nome))} · desde ${dataCurta(p.criadoEm)}${venc}</small>
       ${patinhas(p, i)}
       <small>${i.usadas} ${i.usadas === 1 ? 'feita' : 'feitas'} · ${i.marcadas} ${i.marcadas === 1 ? 'marcada' : 'marcadas'} · ${i.livres} a marcar</small>
@@ -929,7 +949,7 @@ function formPaciente(a, tutorFixo) {
       <label>Nascimento (aprox.)<input type="date" name="nasc" value="${esc(a ? a.nasc || '' : '')}"></label>
       <label>Peso (kg)<input name="peso" inputmode="decimal" value="${a && a.peso ? fmtN(a.peso) : ''}"></label>
     </div>
-    <label>Veterinária responsável<select name="vetId">${opts([['', '—']].concat(vets().map(v => [v.id, v.nome])), a ? a.vetId : (ME.role === 'vet' ? ME.id : ''))}</select></label>
+    <label>Veterinária responsável<select name="vetId">${opts([['', '—']].concat(vetOpts(a ? a.vetId : '', vets())), a ? a.vetId : (ME.role === 'vet' ? ME.id : ''))}</select></label>
     <label>Quadro clínico<textarea name="obs" rows="3" placeholder="Diagnóstico, cirurgia, limitações, cuidados…">${esc(a ? a.obs || '' : '')}</textarea></label>
     <h4>Tutor</h4>
     <div class="g2">
@@ -938,22 +958,25 @@ function formPaciente(a, tutorFixo) {
     </div>
     <label>E-mail (opcional)<input type="email" name="temail" value="${esc(t.email || '')}" maxlength="80" ${fixo ? 'readonly' : ''}></label>
     ${a && isAdm() ? `<label class="chk"><input type="checkbox" name="inativo" ${a.inativo ? 'checked' : ''}> Arquivar paciente (some da lista)</label>` : ''}
-    <div class="acoes"><button type="button" class="btn" data-act="${PAC_VOLTA === 'fa' ? 'voltaAg' : 'fechar'}">Voltar</button><button class="btn pri">Salvar</button></div>
+    <div class="acoes"><button type="button" class="btn" data-act="${PAC_VOLTA === 'fa' ? 'voltaAg' : PAC_VOLTA === 'fp' ? 'voltaFp' : 'fechar'}">Voltar</button><button class="btn pri">Salvar</button></div>
   </form>`);
 }
 ACT.novoPaciente = alvo => { PAC_VOLTA = alvo || ''; formPaciente(); };
 ACT.voltaAg = () => { PAC_VOLTA = ''; formAg(); };
+ACT.voltaFp = () => { PAC_VOLTA = ''; formPacote(); };
 ACT.editPac = () => { PAC_VOLTA = ''; formPaciente(animal(PID)); };
 ACT.outroAnimal = tid => { PAC_VOLTA = ''; formPaciente(null, tid); };
 FORM.salvaPac = f => {
   const nome = f.nome.value.trim(), tnome = f.tnome.value.trim(), tel = f.ttel.value.trim();
   if (!nome || !tnome) return toast('Preencha o nome do animal e do tutor.');
   let a = f.dataset.id && animal(f.dataset.id), t;
+  let peloTel = false;
   if (f.dataset.tutor) t = tutor(f.dataset.tutor);
   else if (a) { t = tutor(a.tutorId); }
-  else t = DB.tutores.find(x => dig(tel).length >= 10 && dig(x.tel) === dig(tel)) || null;
+  else { t = DB.tutores.find(x => dig(tel).length >= 10 && dig(x.tel) === dig(tel)) || null; peloTel = !!t; }
   if (!t) { t = { id: uid(), nome: tnome, tel, email: '', criadoEm: Date.now() }; DB.tutores.push(t); }
-  if (!f.dataset.tutor) Object.assign(t, { nome: tnome, tel, email: f.temail.value.trim() });
+  if (peloTel) { if (!t.email && f.temail.value.trim()) t.email = f.temail.value.trim(); }   // tutor já cadastrado: não sobrescreve
+  else if (!f.dataset.tutor) Object.assign(t, { nome: tnome, tel, email: f.temail.value.trim() });
   const dados = { nome, especie: f.especie.value, raca: f.raca.value.trim(), sexo: f.sexo.value, nasc: f.nasc.value, peso: num(f.peso.value) || 0, vetId: f.vetId.value, obs: f.obs.value.trim(), tutorId: t.id };
   if (a) { Object.assign(a, dados); if (f.inativo) a.inativo = f.inativo.checked; }
   else { a = Object.assign({ id: uid(), criadoEm: Date.now(), criadoPor: ME.id }, dados); DB.animais.push(a); }
@@ -993,7 +1016,7 @@ function venderPacote(animalId, voltarAg) {
 function fpAnimal() {
   const a = FP.animalId && animal(FP.animalId);
   const vs = vets();
-  FP.vetId = FP.vetId || (a && a.vetId && vs.some(v => v.id === a.vetId) ? a.vetId : ME.role === 'vet' ? ME.id : vs[0] ? vs[0].id : '');
+  if (!FP.vetFixo) FP.vetId = (a && a.vetId && vs.some(v => v.id === a.vetId) ? a.vetId : ME.role === 'vet' ? ME.id : vs[0] ? vs[0].id : '');
 }
 function formPacote() {
   const an = FP.animalId && animal(FP.animalId);
@@ -1001,7 +1024,7 @@ function formPacote() {
     <div class="campo"><span>Paciente</span>${an ? pacienteEscolhido(an, 'fpTroca') : buscaAnimal('fp')}</div>
     <div class="g2">
       <label>Modelo<select name="modeloId" data-change="fp">${opts([['', 'Personalizado']].concat(DB.modelos.filter(x => x.ativo).map(x => [x.id, `${x.nome}${x.valor ? ' · ' + R(x.valor) : ''}`])), FP.modeloId)}</select></label>
-      <label>Veterinária responsável<select name="vetId" data-change="fp">${opts(vets().map(v => [v.id, v.nome]), FP.vetId)}</select></label>
+      <label>Veterinária responsável<select name="vetId" data-change="fp">${opts(vetOpts(FP.vetId, vets()), FP.vetId)}</select></label>
       <label>Sessões<input type="number" name="sessoes" min="1" max="100" value="${FP.sessoes}" data-change="fp" required></label>
       <label>Valor do pacote<input name="valor" inputmode="decimal" value="${fmtN(FP.valor)}" data-change="fp"></label>
       <label>Validade (opcional)<input type="date" name="validade" value="${FP.validade}" data-change="fp"></label>
@@ -1011,11 +1034,12 @@ function formPacote() {
       <label>Forma<select name="forma" data-change="fp">${opts(FORMAS, FP.forma)}</select></label></div>
       <p class="mu small">Deixe 0 se for pagar depois; o pacote fica em “a receber”.</p></div>` : '<p class="mu small">O pagamento é lançado pela administração no caixa.</p>'}
     ${vetsAgendaveis().length ? `<label class="chk"><input type="checkbox" name="agendar" data-change="fp" ${FP.agendar ? 'checked' : ''}> Agendar as sessões em seguida</label>` : ''}
-    <div class="acoes"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn pri">Salvar pacote</button></div>
+    <div class="acoes"><button type="button" class="btn" data-act="${FP.voltarAg ? 'fpVoltaAg' : 'fechar'}">Voltar</button><button class="btn pri">Salvar pacote</button></div>
   </form>`);
 }
 CHG.fp = el => {
   FP[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.name === 'vetId') FP.vetFixo = true;
   if (el.name === 'modeloId') {
     const m = byId(DB.modelos, FP.modeloId);
     if (m) { FP.sessoes = m.sessoes; FP.valor = m.valor; FP.validade = m.validadeDias ? isoD(addDias(dia0(), m.validadeDias)) : ''; }
@@ -1039,10 +1063,10 @@ FORM.salvaPacote = f => {
   if (rec > 0 && podeCaixa()) lancar('E', Math.min(rec, p.valor || rec), f.forma.value, `${p.nome} · ${(animal(p.animalId) || {}).nome}`, { k: 'pacote', id: p.id }, p.vetId, p.animalId);
   save();
   toast('Pacote salvo.');
+  if (FP.voltarAg) { FA = FP.voltarAg; FA.pacoteId = ''; faAnimal(FA.animalId, p.id); formAg(); return; }
   if (f.agendar && f.agendar.checked) {
-    const vs = vetsAgendaveis(), sessT = tiposAtivos().find(t => t.usaPacote);
-    const dHoje = new Date().getDay();
-    novoAg({ animalId: p.animalId, pacoteId: p.id, vetId: vs.some(v => v.id === p.vetId) ? p.vetId : undefined, tipoId: sessT ? sessT.id : undefined, dur: sessT ? sessT.dur : 45, repetir: true, dias: [dHoje || 1], data: isoD(dia0()), hora: '08:00' });
+    const vs = vetsAgendaveis(), sessT = tiposAtivos().find(t => t.usaPacote), d0 = proxInicio();
+    novoAg({ animalId: p.animalId, pacoteId: p.id, vetId: vs.some(v => v.id === p.vetId) ? p.vetId : undefined, tipoId: sessT ? sessT.id : undefined, dur: sessT ? sessT.dur : 45, repetir: true, dias: [new Date(d0).getDay() || 1], data: isoD(d0), hora: '08:00' });
     return;
   }
   fechar(); render();
@@ -1065,18 +1089,21 @@ ACT.verPacote = id => {
       ${i.falta > 0.009 && podeCaixa() ? `<button class="btn" data-act="receber" data-id="pacote:${p.id}">Receber ${R(i.falta)}</button>` : ''}
       <button class="btn" data-act="pacRenovar" data-id="${p.id}">Renovar</button>
       ${isAdm() ? `<button class="btn" data-act="pacEditar" data-id="${p.id}">Editar</button>` : ''}
-      ${!fim ? `<button class="btn" data-act="pacEncerrar" data-id="${p.id}">Encerrar</button>` : p.encerrado ? `<button class="btn" data-act="pacEncerrar" data-id="${p.id}">Reabrir</button>` : ''}
+      ${!podeAgendarPara(p.vetId) ? '' : !fim ? `<button class="btn" data-act="pacEncerrar" data-id="${p.id}">Encerrar</button>` : p.encerrado ? `<button class="btn" data-act="pacEncerrar" data-id="${p.id}">Reabrir</button>` : ''}
       <button class="btn" data-act="verPac" data-id="${an.id}">Ficha do paciente</button>
     </div>`);
 };
-ACT.pacAgendar = id => { const p = pacote(id); const s = tiposAtivos().find(t => t.usaPacote); const vs = vetsAgendaveis(); novoAg({ animalId: p.animalId, pacoteId: p.id, vetId: vs.some(v => v.id === p.vetId) ? p.vetId : undefined, tipoId: s ? s.id : undefined, dur: s ? s.dur : 45, repetir: true, dias: [new Date().getDay() || 1], data: isoD(dia0()) }); };
+ACT.pacAgendar = id => { const p = pacote(id); const s = tiposAtivos().find(t => t.usaPacote); const vs = vetsAgendaveis(), d0 = proxInicio(); novoAg({ animalId: p.animalId, pacoteId: p.id, vetId: vs.some(v => v.id === p.vetId) ? p.vetId : undefined, tipoId: s ? s.id : undefined, dur: s ? s.dur : 45, repetir: true, dias: [new Date(d0).getDay() || 1], data: isoD(d0), hora: '08:00' }); };
+/* primeira sessão sugerida: hoje se ainda não passou das 8h, senão amanhã */
+function proxInicio() { return new Date().getHours() < 8 ? dia0() : addDias(dia0(), 1); }
 ACT.pacRenovar = id => {
   const p = pacote(id);
-  FP = { animalId: p.animalId, modeloId: (DB.modelos.find(m => m.sessoes === p.sessoes && m.ativo) || {}).id || '', vetId: p.vetId, sessoes: p.sessoes, valor: p.valor, validade: '', recebido: 0, forma: 'PIX', agendar: true };
+  FP = { animalId: p.animalId, modeloId: (DB.modelos.find(m => m.sessoes === p.sessoes && m.ativo) || {}).id || '', vetId: p.vetId, vetFixo: true, sessoes: p.sessoes, valor: p.valor, validade: '', recebido: 0, forma: 'PIX', agendar: true };
   formPacote();
 };
 ACT.pacEncerrar = async id => {
-  const p = pacote(id), i = pacInfo(p);
+  const p = pacote(id); if (!p || !podeAgendarPara(p.vetId)) return;
+  const i = pacInfo(p);
   if (!p.encerrado) {
     if (!await perguntar(`Encerrar o ${esc(p.nome)}?${i.marcadas ? ` As ${i.marcadas} sessões já marcadas continuam na agenda.` : ''}${i.restam > 0 ? ` Sobram ${i.restam} sem usar.` : ''}`, 'Encerrar')) return;
     p.encerrado = true; p.encerradoEm = Date.now();
@@ -1088,12 +1115,12 @@ ACT.pacEditar = id => {
   modal(`<form class="frm" data-form="salvaPacEd" data-id="${p.id}">${cabModal('Editar pacote')}
     <div class="g2">
       <label>Nome<input name="nome" value="${esc(p.nome)}" required></label>
-      <label>Veterinária<select name="vetId">${opts(vets().map(v => [v.id, v.nome]), p.vetId)}</select></label>
+      <label>Veterinária<select name="vetId">${opts(vetOpts(p.vetId, vets()), p.vetId)}</select></label>
       <label>Sessões<input type="number" name="sessoes" min="1" max="100" value="${p.sessoes}"></label>
       <label>Valor<input name="valor" inputmode="decimal" value="${fmtN(p.valor)}"></label>
       <label>Validade<input type="date" name="validade" value="${p.validade ? isoD(p.validade) : ''}"></label>
     </div>
-    <div class="acoes">${!pacInfo(p).lista.length && !pagoRef('pacote', p.id) ? `<button type="button" class="btn perigo" data-act="pacExcluir" data-id="${p.id}">Excluir</button>` : ''}<button type="button" class="btn" data-act="verPacote" data-id="${p.id}">Voltar</button><button class="btn pri">Salvar</button></div>
+    <div class="acoes">${!DB.atend.some(a => a.pacoteId === p.id) && !pagoRef('pacote', p.id) ? `<button type="button" class="btn perigo" data-act="pacExcluir" data-id="${p.id}">Excluir</button>` : ''}<button type="button" class="btn" data-act="verPacote" data-id="${p.id}">Voltar</button><button class="btn pri">Salvar</button></div>
   </form>`);
 };
 FORM.salvaPacEd = f => {
@@ -1101,7 +1128,12 @@ FORM.salvaPacEd = f => {
   Object.assign(p, { nome: f.nome.value.trim() || p.nome, vetId: f.vetId.value, sessoes: Math.max(1, parseInt(f.sessoes.value, 10) || p.sessoes), valor: num(f.valor.value), validade: f.validade.value ? fromIso(f.validade.value) + 864e5 - 1 : null });
   save(); ACT.verPacote(p.id); render(); toast('Pacote atualizado.');
 };
-ACT.pacExcluir = async id => { if (!await perguntar('Excluir este pacote?', 'Excluir')) return; DB.pacotes = DB.pacotes.filter(p => p.id !== id); save(); fechar(); render(); };
+ACT.pacExcluir = async id => {
+  if (!await perguntar('Excluir este pacote?', 'Excluir')) return;
+  DB.pacotes = DB.pacotes.filter(p => p.id !== id);
+  DB.atend.forEach(a => { if (a.pacoteId === id) a.pacoteId = null; });
+  save(); fechar(); render();
+};
 
 /* =============================================================
    CAIXA
@@ -1178,9 +1210,10 @@ ACT.receber = ref => {
     <p class="mu small">Em aberto: ${R(valor)}. Pode receber uma parte agora e o resto depois.</p>
     <div class="acoes"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn pri">Confirmar recebimento</button></div>
   </form>`);
-  FORM.salvaReceb = f => {
+  FORM.salvaReceb = async f => {
     const v = num(f.valor.value);
     if (v <= 0) return toast('Informe o valor.');
+    if (v > valor + 0.009 && !await perguntar(`O valor (${R(v)}) é maior que o que está em aberto (${R(valor)}). Receber mesmo assim?`, 'Receber')) return;
     lancar('E', v, f.forma.value, desc, { k, id }, vetId, animalId);
     save(); fechar(); render(); toast(`${R(v)} recebido.`);
   };

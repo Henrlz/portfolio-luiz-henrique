@@ -117,6 +117,22 @@ code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.1em;color:var(-
 .ag-tit:hover{background:var(--linha2)}
 .ag-tit b{font-weight:800}
 .ag-tit svg{width:16px;height:16px;color:var(--mu);flex:none}
+.ag-tit .t-c{display:none}
+@media (max-width:640px){
+  .ag-barra{gap:8px}
+  .ag-nav{width:100%;flex-wrap:nowrap;gap:4px}
+  .ag-nav .ag-tit{order:1;flex:1;min-width:0;justify-content:center;font-size:16px;padding:4px 2px}
+  .ag-nav .ag-tit b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ag-nav [data-id="-1"]{order:0}
+  .ag-nav [data-id="1"]{order:2}
+  .ag-nav [data-act="agHoje"]{order:3;padding:7px 12px}
+  .ag-tit .t-l{display:none}
+  .ag-tit .t-c{display:inline}
+  .ag-dir{width:100%;flex-wrap:nowrap;gap:6px}
+  .ag-dir .seg button{padding:6px 11px}
+  .ag-dir .btn{padding:8px 12px;white-space:nowrap}
+  .ag-dir .btn.pri{margin-left:auto}
+}
 .data-oculta{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
 .chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--linha);background:var(--surf);border-radius:999px;padding:5px 13px 5px 9px;font-weight:700;font-size:13px;cursor:pointer}
@@ -125,6 +141,11 @@ code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.1em;color:var(-
 .chip.off i{background:transparent}
 .chk.mini{font-size:12.5px;color:var(--mu);font-weight:600;margin-left:auto;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .chk.mini input{accent-color:var(--verde)}
+@media (max-width:640px){
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:10px -14px;padding:0 14px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip,.chk.mini{flex:none;white-space:nowrap}
+}
 .grade-scroll{overflow:auto;max-height:calc(100vh - 305px);max-height:calc(100dvh - 305px);min-height:380px;border:1px solid var(--linha);border-radius:var(--r);background:var(--surf);overscroll-behavior:contain}
 @media (max-width:899px){.grade-scroll{max-height:calc(100dvh - 330px)}}
 .grade{min-width:100%;width:max-content}
@@ -221,6 +242,16 @@ button.item:hover{background:var(--bg)}
 .patas svg{width:17px;height:17px;fill:#fff;stroke:var(--forte);stroke-width:1.2}
 .patas svg.feita{fill:var(--verde);stroke:var(--verde)}
 .patas svg.marcada{fill:var(--lilas-cl);stroke:var(--lilas)}
+.pk-n{font-weight:700;font-size:14px;color:#4a5a4f}
+@media (max-width:640px){
+  .patas{gap:2px}
+  .patas svg{width:15px;height:15px}
+  .pac-topo{gap:12px}
+  .pac-nome h1{font-size:26px}
+  .pac-d{display:block;margin-top:4px}
+  .pac-topo .acoes-l{width:100%;flex-wrap:nowrap;gap:6px}
+  .pac-topo .acoes-l .btn{padding:8px 12px}
+}
 .sheet .patas{gap:5px;margin:0 0 14px}
 .sheet .patas svg{width:24px;height:24px}
 .barra{height:8px;background:var(--linha2);border-radius:99px;overflow:hidden;display:flex;margin:7px 0 4px;max-width:340px}
@@ -231,13 +262,13 @@ button.item:hover{background:var(--bg)}
 /* ---------- caixa ---------- */
 .per{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .per .mu{font-weight:700}
-.datas{display:flex;align-items:center;gap:8px}
-.datas input{border:1px solid var(--linha);border-radius:10px;padding:6px 10px;background:var(--surf)}
+.datas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.datas input{border:1px solid var(--linha);border-radius:10px;padding:6px 10px;background:var(--surf);min-width:0;max-width:100%}
 .totais{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 @media (min-width:800px){.totais{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tot{background:var(--surf);border:1px solid var(--linha);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;min-width:0}
 .tot span{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mu);font-weight:800}
-.tot b{font-size:22px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tot b{font-size:clamp(17px,5.2vw,22px);font-weight:800;letter-spacing:-.01em;white-space:nowrap}
 .tot small{color:var(--mu);font-size:12px}
 .tab-b>div{display:grid;grid-template-columns:minmax(90px,130px) 1fr auto;gap:12px;align-items:center;padding:6px 0;font-size:14px}
 .tab-b span{display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -394,3 +425,8 @@ button.item:hover{background:var(--bg)}
 .entrada .logo i{animation:pisca .6s .3s ease both}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .item-c small+small{margin-top:1px}
+
+/* iPhone dá zoom ao focar campo com fonte < 16px */
+@media (max-width:640px){
+  .frm input:not([type=checkbox]):not([type=radio]),.frm select,.frm textarea,.busca,.datas input{font-size:16px}
+}
