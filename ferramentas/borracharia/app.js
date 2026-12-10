@@ -84,7 +84,9 @@ const IC = {
   pneu: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),
   estoque: svg('<path d="M3 7.5l9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>'),
   lista: svg('<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V2.8h6V4M8.5 10h7M8.5 14h7M8.5 18h4"/>'),
-  menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>')
+  menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  sol: svg('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>'),
+  lua: svg('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>')
 };
 function pneu(s = 64, cls = '') {
   const furos = [0, 72, 144, 216, 288].map(a => `<circle cx="${(50 + 13 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(50 + 13 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="3.2" fill="#151515"/>`).join('');
@@ -602,7 +604,7 @@ function render() {
       <nav>${m.map(x => (x.g ? `<div class="ng">${x.g}</div>` : '') + `<a class="${x.k === VIEW ? 'on' : ''}" onclick="ir('${x.k}')">${x.t}</a>`).join('')}</nav>
       <div class="foot"><button class="avbtn" onclick="trocarFoto(ME.id)" title="Minha foto">${avatar(ME, 38)}</button><div>${esc(ME.nome)}<br><span>${FUNCOES[ME.role]}</span></div></div></aside>
     <main>
-      <header class="top">${logo('sm')}<h2>${atual.t}</h2>${MODO === 'nuvem' ? '<span class="net" id="net"></span>' : ''}<span class="ses" id="ses"></span><button class="avbtn" onclick="abrirMenu()" aria-label="Meu perfil">${avatar(ME, 34)}</button><button class="btn sm" onclick="sair()">Sair</button></header>
+      <header class="top">${logo('sm')}<h2>${atual.t}</h2>${MODO === 'nuvem' ? '<span class="net" id="net"></span>' : ''}<span class="ses" id="ses"></span><button class="tema-bt" id="temaBt" onclick="alternarTema()" aria-label="Mudar o tema" title="Tema claro ou escuro">${temaClaro() ? IC.lua : IC.sol}</button><button class="avbtn" onclick="abrirMenu()" aria-label="Meu perfil">${avatar(ME, 34)}</button><button class="btn sm" onclick="sair()">Sair</button></header>
       <div class="ptitle">${atual.t}</div>
       <section id="view"></section>
     </main>
@@ -655,12 +657,15 @@ function aplicarTema() {
   const claro = temaClaro() && !!document.querySelector('#root > .app');
   document.documentElement.classList.toggle('claro', claro);
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = claro ? '#ffffff' : '#0b0b0b';
+  const b = document.getElementById('temaBt'); if (b) b.innerHTML = temaClaro() ? IC.lua : IC.sol;   // mostra para qual tema o botão leva
 }
 function trocarTema(t) {
   if (!TEMAS[t]) return;
   localStorage.setItem(TKEY, t); aplicarTema();
   document.querySelectorAll('.mn-tema button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
 }
+/* botão da barra de cima: alterna direto entre claro e escuro */
+function alternarTema() { trocarTema(temaClaro() ? 'escuro' : 'claro'); toast(temaClaro() ? 'Tema claro ligado.' : 'Tema escuro ligado.'); }
 if (ESCURO_SO && ESCURO_SO.addEventListener) ESCURO_SO.addEventListener('change', aplicarTema);
 if ('MutationObserver' in window && document.getElementById('root')) new MutationObserver(aplicarTema).observe(document.getElementById('root'), { childList: true });
 function abrirMenu() {
