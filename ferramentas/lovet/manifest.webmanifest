@@ -1,0 +1,14 @@
+{
+  "name": "LoVet · Agenda",
+  "short_name": "LoVet",
+  "description": "Agenda das veterinárias, pacientes, pacotes de sessões e caixa da LoVet.",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#f6f7f3",
+  "icons": [
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
