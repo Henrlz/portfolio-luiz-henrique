@@ -94,16 +94,27 @@ const logo = (c = '') => `<div class="logo ${c}"><span class="a">Paulinho</span>
 const marca = () => `<img class="marca" src="icones/logo.webp" alt="Paulinho Borracharia" width="760" height="506" onerror="this.outerHTML=logo('xl')">`;
 
 /* ---------------- dados ---------------- */
-const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: 'Av. Saul Elkind, 400 · Londrina - PR · (43) 3026-6557', rodape: 'Qualidade, confiança e segurança sempre! Obrigado pela preferência.', ultimoBackup: 0 });
+const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho Borracharia', endereco: 'Av. Saul Elkind, 400 · Londrina - PR · (43) 3026-6557', rodape: 'Qualidade, confiança e segurança sempre! Obrigado pela preferência.', ultimoBackup: 0, comissaoPct: 50 });
 const catalogoPadrao = () => ['Conserto de pneu', 'Montagem', 'Rodízio', 'Rodízio sem montagem', 'Rosca de roda', 'Troca de óleo mineral', 'Troca de óleo semissintético',
   'Troca de bico', 'Troca de válvula', 'Vulcanização', 'Troca de pastilha (moto)', 'Troca de relação (moto)', 'Esticar corrente', 'Engraxar corrente', 'Socorro externo']
-  .map(nome => ({ id: uid(), nome, preco: 0, ativo: true }));   // preços definidos pela gerência em Equipe e serviços
+  .map(nome => ({ id: uid(), nome, preco: ({ 'Conserto de pneu': 30, 'Montagem': 20 })[nome] || 0, ativo: true }));   // os demais preços a gerência define em Equipe e serviços
 /* o que a oficina vende; carro e moto em itens separados, porque o estoque é diferente */
 const produtosPadrao = () => [['Pneu novo · carro', 'Pneu novo', 'Carro'], ['Pneu novo · moto', 'Pneu novo', 'Moto'], ['Pneu usado · carro', 'Pneu usado', 'Carro'], ['Pneu usado · moto', 'Pneu usado', 'Moto'],
   ['Pneu remold · carro', 'Pneu remold', 'Carro'], ['Pneu remold · moto', 'Pneu remold', 'Moto'],
   ['Pneu riscado · carro', 'Pneu riscado', 'Carro'], ['Pneu riscado · moto', 'Pneu riscado', 'Moto'], ['Câmara de ar · moto', 'Câmara de ar', 'Moto'], ['Parafuso de roda · carro', 'Parafuso de roda', 'Carro'], ['Parafuso de roda · moto', 'Parafuso de roda', 'Moto']]
   .map(([nome, cat, cod]) => ({ id: uid(), nome, cat, cod, un: 'un', qtd: 0, min: 0, custo: 0, preco: 0, ativo: true, criadoEm: agora() }));
 const baixoEst = p => p.qtd < 0 || (p.min > 0 && p.qtd <= p.min);   // mínimo 0 = sem alerta
+
+/* comissão: quem faz o serviço ganha uma parte da MÃO DE OBRA (serviços + montagem embutida
+   no preço do pneu). Peças e o valor do pneu não entram. O % fica gravado em cada atendimento. */
+const pctAtual = () => (DB.config.comissaoPct ?? 50);
+function partes(a) {
+  let bruto = 0, mo = 0;
+  a.itens.forEach(i => { const v = i.qtd * i.preco; bruto += v; mo += i.tipo === 'S' ? v : Math.min(i.preco, i.mo || 0) * i.qtd; });
+  const serv = r2(bruto > 0 ? mo * a.total / bruto : 0);   // desconto dividido na proporção
+  return { serv, prod: r2(a.total - serv), com: r2(serv * (a.pct ?? pctAtual()) / 100) };
+}
+const somaPartes = l => l.reduce((t, a) => { const p = partes(a); t.serv += p.serv; t.prod += p.prod; t.com += p.com; return t; }, { serv: 0, prod: 0, com: 0 });
 function novoDB() {
   return {
     versao: 2, criadoEm: Date.now(), demo: false,
@@ -721,7 +732,7 @@ function filtroPessoa(k, lista, desconhecido) {
 VIEWS.inicio = () => {
   const c = caixaAberto(), hoje = dia0();
   const ats = DB.atendimentos.filter(a => a.ts >= hoje && (isGer() || a.uid === ME.id)).reverse();
-  const ok = ats.filter(a => a.status === 'ok'), fat = sum(ok, 'total');
+  const ok = ats.filter(a => a.status === 'ok'), fat = sum(ok, 'total'), sp = somaPartes(ok);
   const baixo = DB.produtos.filter(p => p.ativo && baixoEst(p)).sort((a, b) => a.qtd - a.min - (b.qtd - b.min));
   const diasBk = DB.config.ultimoBackup ? Math.floor((Date.now() - DB.config.ultimoBackup) / 864e5) : null;
   return `
@@ -730,7 +741,8 @@ VIEWS.inicio = () => {
   <div class="stats">
     <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : 'abra para atender'}</small></div>
     <div class="stat"><span>${isGer() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${isGer() ? 'toda a equipe' : 'atendimentos'}</small></div>
-    ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>` : ''}
+    ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>`
+      : `<div class="stat y"><span>Sua parte hoje</span><b>${R(sp.com)}</b><small>${pctAtual()}% de ${R(sp.serv)} em mão de obra</small></div>`}
     ${isGer() ? `<div class="stat ${baixo.length ? 'warn' : ''}"><span>Estoque baixo</span><b>${baixo.length}</b><small>${baixo.length ? 'itens para repor' : 'tudo em ordem'}</small></div>` : ''}
   </div>
   <div class="acts">
@@ -789,7 +801,7 @@ function comandaHTML() {
   const sub = subtotal(), tot = totalCart();
   return `<div class="ch">${logo('sm')}<span>Nº ${DB.seq.atend}</span></div><div class="cbody">
     <div class="cdata">${dt(Date.now())} · ${esc(primeiro(ME.nome))}</div>
-    ${CART.itens.length ? CART.itens.map((i, k) => `<div class="citem"><div class="nm">${esc(i.nome)}${i.tipo === 'P' ? ' <small>peça</small>' : ''}</div><button class="del" onclick="delItem(${k})">remover</button>
+    ${CART.itens.length ? CART.itens.map((i, k) => `<div class="citem"><div class="nm">${esc(i.nome)}${i.pneu ? ` <small>pneu${i.mo ? ` · mão de obra ${R(i.mo)}/un` : ''}</small>` : i.tipo === 'P' ? ' <small>peça</small>' : ''}</div><button class="del" onclick="delItem(${k})">remover</button>
       <div class="ctl"><div class="step"><button onclick="qtdItem(${k},-1)" aria-label="Menos">−</button><span>${i.qtd}</span><button onclick="qtdItem(${k},1)" aria-label="Mais">+</button></div>
       <input inputmode="decimal" value="${fmtN(i.preco)}" onchange="precoItem(${k},this.value)" aria-label="Valor unitário"><span class="st">${R(i.qtd * i.preco)}</span></div></div>`).join('')
       : '<p class="cvazio">Toque nos serviços para montar o atendimento.</p>'}
@@ -813,15 +825,21 @@ function pneuHTML() {
   return `<div class="card"><h3>Venda de pneu</h3>${sg(PNEU_V, CART.pv || 'Carro', 'pv')}${sg(PNEU_C, CART.pc || 'Novo', 'pc')}
     <label>Medida / descrição<input id="pn_m" placeholder="Ex.: 175/70 R13 · 90/90-18 traseiro" autocomplete="off"></label>
     <div class="row"><label>Quantidade<input id="pn_q" type="number" inputmode="numeric" min="1" step="1" value="1"></label><label>Preço de cada (R$)<input id="pn_p" inputmode="decimal" placeholder="0,00" autocomplete="off"></label></div>
+    <label>Mão de obra por pneu (R$) <span class="mu small">já dentro do preço</span><input id="pn_mo" inputmode="decimal" placeholder="Ex.: 20,00" value="${moPadrao() ? fmtN(moPadrao()) : ''}" autocomplete="off"></label>
     <button class="btn y w100" onclick="addPneu()">Adicionar pneu</button></div>`;
 }
+/* mão de obra sugerida para o pneu: a última usada nesta comanda, senão o preço da Montagem */
+function moPadrao() { const s = DB.catalogo.find(x => x.ativo && x.nome === 'Montagem'); return CART.mo != null ? CART.mo : (s ? s.preco : 0); }
 function addPneu() {
   const v = CART.pv || 'Carro', c = CART.pc || 'Novo', med = val('pn_m').slice(0, 60);
   const q = Math.max(1, Math.round(num(val('pn_q')) || 1)), preco = r2(Math.max(0, num(val('pn_p'))));
   if (!preco) { toast('Digite o preço do pneu.', 'err'); $('#pn_p').focus(); return; }
+  const mo = r2(Math.max(0, num(val('pn_mo'))));
+  if (mo > preco) { toast('A mão de obra não pode ser maior que o preço do pneu.', 'err'); $('#pn_mo').focus(); return; }
   const prod = DB.produtos.find(p => p.ativo && p.cat === 'Pneu ' + c.toLowerCase() && p.cod === v);
   const nome = `Pneu ${c.toLowerCase()} · ${v.toLowerCase()}${med ? ' · ' + med : ''}`;
-  CART.itens.push({ tipo: 'P', ref: prod ? prod.id : null, nome, qtd: q, preco, pneu: { veic: v, cond: c, medida: med } });
+  CART.itens.push({ tipo: 'P', ref: prod ? prod.id : null, nome, qtd: q, preco, mo, pneu: { veic: v, cond: c, medida: med } });
+  CART.mo = mo;
   $('#pn_m').value = ''; $('#pn_q').value = 1; $('#pn_p').value = '';
   vibra(); refazComanda(); toast('Adicionado: ' + nome);
 }
@@ -849,7 +867,7 @@ function gravarAtend(cart, u, cx) {
   const ts = agora(), sub = r2(cart.itens.reduce((s, i) => s + i.qtd * i.preco, 0)), desc = Math.min(cart.desconto || 0, sub);
   const a = {
     id: uid(), num: DB.seq.atend++, ts, uid: u.id, un: u.nome, cliente: cart.cliente.trim(), tel: cart.tel.trim(), veiculo: cart.veiculo.trim(), placa: cart.placa.trim(),
-    itens: cart.itens.map(i => ({ ...i })), subtotal: sub, desconto: desc, total: r2(sub - desc), forma: cart.forma, obs: cart.obs.trim(), status: 'ok', caixaId: cx.id
+    itens: cart.itens.map(i => ({ ...i })), subtotal: sub, desconto: desc, total: r2(sub - desc), forma: cart.forma, obs: cart.obs.trim(), status: 'ok', caixaId: cx.id, pct: pctAtual()
   };
   a.itens.filter(i => i.tipo === 'P').forEach(i => {
     const p = DB.produtos.find(x => x.id === i.ref); if (!p) return;
@@ -882,10 +900,15 @@ function finalizarAtend(forcar) {
 /* ================= LISTA DE ATENDIMENTOS ================= */
 function resumoItens(a) { return a.itens.map(i => (i.qtd > 1 ? i.qtd + '× ' : '') + i.nome).join(', '); }
 function tabelaAtend(l) {
-  return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th>${isGer() ? '<th>Atendente</th>' : ''}<th>Pagto</th><th class="num">Total</th></tr></thead><tbody>${l.map(a => `<tr class="click ${a.status === 'cancelado' ? 'cx' : ''}" onclick="verAtend('${a.id}')">
+  // o funcionário vê a mão de obra e a parte dele; o ADM vê também o total da venda
+  if (!isGer()) return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th><th class="num">Mão de obra</th><th class="num">Sua parte</th></tr></thead><tbody>${l.map(a => { const p = partes(a), cx = a.status === 'cancelado'; return `<tr class="click ${cx ? 'cx' : ''}" onclick="verAtend('${a.id}')">
+    ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}
+    ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}
+    ${td('Mão de obra', cx ? '<span class="bd r">cancelado</span>' : R(p.serv), 'num')}${td('Sua parte', cx ? '—' : `<b>${R(p.com)}</b>`, 'num')}</tr>`; }).join('')}</tbody></table>`;
+  return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th>${isGer() ? '<th>Atendente</th>' : ''}<th>Pagto</th><th class="num">Mão de obra</th><th class="num">Total</th></tr></thead><tbody>${l.map(a => `<tr class="click ${a.status === 'cancelado' ? 'cx': ''}" onclick="verAtend('${a.id}')">
     ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}
     ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}${isGer() ? td('Atendente', esc(primeiro(a.un))) : ''}
-    ${td('Pagto', a.forma)}${td('Total', (a.status === 'cancelado' ? '<span class="bd r">cancelado</span> ' : '') + `<b>${R(a.total)}</b>`, 'num')}</tr>`).join('')}</tbody></table>`;
+    ${td('Pagto', a.forma)}${td('Mão de obra', R(partes(a).serv), 'num')}${td('Total', (a.status === 'cancelado' ? '<span class="bd r">cancelado</span> ' : '') + `<b>${R(a.total)}</b>`, 'num')}</tr>`).join('')}</tbody></table>`;
 }
 VIEWS.atendimentos = () => {
   const f = F.at || (F.at = { de: isoD(Date.now() - 6 * 864e5), ate: isoD(Date.now()), u: '', q: '', st: '' });
@@ -900,8 +923,10 @@ VIEWS.atendimentos = () => {
   if (f.st) l = l.filter(a => a.status === f.st);
   if (f.q) { const q = f.q.toLowerCase(); l = l.filter(a => [a.cliente, a.placa, a.tel, a.veiculo, '#' + a.num].join(' ').toLowerCase().includes(q)); }
   l = l.slice().reverse();
-  const tot = sum(l.filter(a => a.status === 'ok'), 'total');
-  return filtros + `<div class="resumo">${l.length} atendimento(s) · ${R(tot)} em válidos</div>
+  const vl = l.filter(a => a.status === 'ok'), tot = sum(vl, 'total'), sp = somaPartes(vl);
+  return filtros + `<div class="resumo">${isGer()
+    ? `${l.length} atendimento(s) · ${R(tot)} em válidos · mão de obra ${R(sp.serv)} · comissões ${R(sp.com)}`
+    : `${l.length} atendimento(s) · mão de obra ${R(sp.serv)} · <b>sua parte ${R(sp.com)}</b>`}</div>
   ${l.length ? tabelaAtend(l.slice(0, 300)) : vazio('Nenhum atendimento no período.')}`;
 };
 function verAtend(id) {
@@ -909,7 +934,8 @@ function verAtend(id) {
   if (!isGer() && a.uid !== ME.id) return;
   const corpo = `<div class="kv"><span>Data</span><b>${dt(a.ts)}</b><span>Atendente</span><b>${esc(a.un)}</b>
     <span>Cliente</span><b>${esc(a.cliente || 'Cliente balcão')}${a.tel ? ' · ' + esc(a.tel) : ''}</b>
-    <span>Veículo</span><b>${esc(a.veiculo || '—')} ${a.placa ? `<span class="placa">${esc(a.placa)}</span>` : ''}</b></div>
+    <span>Veículo</span><b>${esc(a.veiculo || '—')} ${a.placa ? `<span class="placa">${esc(a.placa)}</span>` : ''}</b>
+    <span>Mão de obra</span><b>${R(partes(a).serv)} · comissão ${R(partes(a).com)} (${a.pct ?? pctAtual()}%)</b></div>
     <table class="tbl"><thead><tr><th>Item</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead><tbody>${a.itens.map(i => `<tr>
       ${td('', esc(i.nome) + (i.tipo === 'P' ? ' <span class="bd">peça</span>' : '') + (i.precoTab !== undefined && i.precoTab !== i.preco ? ` <span class="bd y" title="Tabela: ${R(i.precoTab)}">preço alterado</span>` : ''), 't1')}
       ${td('Qtd', i.qtd, 'num')}${td('Unit.', R(i.preco), 'num')}${td('Total', R(i.qtd * i.preco), 'num')}</tr>`).join('')}</tbody></table>
@@ -1265,7 +1291,11 @@ VIEWS.relatorios = () => {
     const t = i.tipo === 'S' ? serv : prod; t[i.nome] = t[i.nome] || { q: 0, v: 0 }; t[i.nome].q += i.qtd; t[i.nome].v += i.qtd * i.preco;
     if (i.tipo === 'P') { vendaP += i.qtd * i.preco; custoP += i.qtd * (i.custo || 0); }
   }));
-  const func = {}; ok.forEach(a => { func[a.un] = func[a.un] || { n: 0, v: 0 }; func[a.un].n++; func[a.un].v += a.total; });
+  const func = {}; ok.forEach(a => { const p = partes(a), k = a.un; func[k] = func[k] || { n: 0, v: 0, s: 0, c: 0 }; func[k].n++; func[k].v += a.total; func[k].s += p.serv; func[k].c += p.com; });
+  const spT = somaPartes(ok);
+  const comissoes = Object.entries(func).sort((a, b) => b[1].c - a[1].c);
+  const tabCom = comissoes.length ? `<table class="tbl"><thead><tr><th>Quem fez</th><th class="num">Atend.</th><th class="num">Vendeu</th><th class="num">Mão de obra</th><th class="num">Comissão</th></tr></thead><tbody>${comissoes.map(([n, x]) => `<tr>
+    ${td('', esc(n), 't1')}${td('Atendimentos', x.n, 'num')}${td('Vendeu (total)', R(x.v), 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum atendimento no período.');
   const sai = {}; DB.movCaixa.filter(m => m.tipo === 'S' && !m.cancelado && m.ts >= ini && m.ts <= fim).forEach(m => sai[m.cat] = (sai[m.cat] || 0) + m.valor);
   const tab = (o, rot) => { const e = Object.entries(o).sort((a, b) => b[1].v - a[1].v); return e.length ? `<table class="tbl"><thead><tr><th>${rot}</th><th class="num">Qtd</th><th class="num">Valor</th></tr></thead><tbody>${e.map(([k, x]) => `<tr>${td('', esc(k), 't1')}${td('Qtd', x.q ?? x.n, 'num')}${td('Valor', R(x.v), 'num')}</tr>`).join('')}</tbody></table>` : vazio('Sem dados no período.'); };
   let colunas = '';
@@ -1282,15 +1312,17 @@ VIEWS.relatorios = () => {
   return filtros + `
   <div class="stats">
     <div class="stat y"><span>Faturamento</span><b>${R(fat)}</b><small>${ok.length} atendimento(s)</small></div>
+    <div class="stat"><span>Mão de obra</span><b>${R(spT.serv)}</b><small>peças e pneus ${R(spT.prod)}</small></div>
+    <div class="stat"><span>Comissões</span><b>${R(spT.com)}</b><small>a pagar no período</small></div>
     <div class="stat"><span>Ticket médio</span><b>${R(ok.length ? fat / ok.length : 0)}</b></div>
     <div class="stat"><span>Descontos dados</span><b>${R(sum(ok, 'desconto'))}</b></div>
     <div class="stat"><span>Margem em peças</span><b>${R(vendaP - custoP)}</b><small>venda ${R(vendaP)}</small></div>
     <div class="stat warn"><span>Cancelados</span><b>${canc.length}</b><small>${R(sum(canc, 'total'))}</small></div>
   </div>
+  <div class="card destaque"><h3>Comissões por pessoa</h3><p class="mu small" style="margin-bottom:8px">Comissão = ${pctAtual()}% da mão de obra (serviços + montagem dos pneus). O valor do pneu e das peças vai para o caixa e não entra na comissão.</p>${tabCom}</div>
   ${colunas}
   <div class="grid2">
     <div class="card"><h3>Por forma de pagamento</h3>${barras(FORMAS.map(fm => [fm, sum(ok.filter(a => a.forma === fm), 'total')]), R)}</div>
-    <div class="card"><h3>Por funcionário</h3>${tab(func, 'Funcionário')}</div>
     <div class="card"><h3>Serviços mais feitos</h3>${tab(serv, 'Serviço')}</div>
     <div class="card"><h3>Peças vendidas</h3>${tab(prod, 'Produto')}</div>
   </div>
@@ -1299,8 +1331,8 @@ VIEWS.relatorios = () => {
 function exportAtend() {
   const [ini, fim] = periodo(F.re);
   const l = DB.atendimentos.filter(a => a.ts >= ini && a.ts <= fim);
-  csv(`atendimentos-${isoD(ini)}-a-${isoD(fim)}.csv`, [['Nº', 'Data', 'Atendente', 'Cliente', 'Telefone', 'Veículo', 'Placa', 'Itens', 'Subtotal', 'Desconto', 'Total', 'Pagamento', 'Situação']]
-    .concat(l.map(a => [a.num, dts(a.ts), a.un, a.cliente, a.tel, a.veiculo, a.placa, resumoItens(a), fmtN(a.subtotal), fmtN(a.desconto), fmtN(a.total), a.forma, a.status])));
+  csv(`atendimentos-${isoD(ini)}-a-${isoD(fim)}.csv`, [['Nº', 'Data', 'Atendente', 'Cliente', 'Telefone', 'Veículo', 'Placa', 'Itens', 'Subtotal', 'Desconto', 'Total', 'Mão de obra', 'Comissão', 'Pagamento', 'Situação']]
+    .concat(l.map(a => [a.num, dts(a.ts), a.un, a.cliente, a.tel, a.veiculo, a.placa, resumoItens(a), fmtN(a.subtotal), fmtN(a.desconto), fmtN(a.total), fmtN(partes(a).serv), fmtN(a.status === 'ok' ? partes(a).com : 0), a.forma, a.status])));
   log('sistema', 'Relatório exportado', `${l.length} atendimentos (${isoD(ini)} a ${isoD(fim)})`); save();
 }
 
@@ -1324,7 +1356,10 @@ VIEWS.cadastros = () => {
       ${td('', `<button class="btn sm" onclick="formServ('${s.id}')">Editar</button><button class="btn sm" onclick="toggleServ('${s.id}')">${s.ativo ? 'Desativar' : 'Ativar'}</button>`, 'acoes')}</tr>`).join('')}</tbody></table>`;
   }
   const l = DB.users.filter(u => isAdm() || u.role !== 'adm').sort((a, b) => (b.ativo - a.ativo) || byNome(a, b));
-  return tabs + `<div class="barra"><span class="mu">${l.filter(u => u.ativo).length} pessoa(s) ativa(s)</span><button class="btn y" onclick="formUser()">Novo funcionário</button></div>
+  return tabs + `<div class="card"><h3>Comissão</h3>
+      <div class="row com-row"><label>% da mão de obra para quem fez o serviço<input id="cf_pct" type="number" inputmode="numeric" min="0" max="100" step="1" value="${pctAtual()}"></label><button class="btn y" onclick="salvarPct()">Salvar</button></div>
+      <p class="mu small">Vale a partir dos próximos atendimentos. Entram os serviços e a mão de obra da montagem do pneu; o valor do pneu e das peças não entra.</p></div>
+    <div class="barra"><span class="mu">${l.filter(u => u.ativo).length} pessoa(s) ativa(s)</span><button class="btn y" onclick="formUser()">Novo funcionário</button></div>
     <table class="tbl"><thead><tr><th>Nome</th><th>Função</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody>${l.map(u => `<tr class="${u.ativo ? '' : 'cx'}">
       ${td('', '<span class="pess">' + avatar(u, 38) + '<span>' + esc(u.nome) + (u.id === ME.id ? ' <span class="bd y">você</span>' : '') + '</span></span>', 't1')}${td('Função', FUNCOES[u.role])}
       ${td('Situação', u.ativo ? '<span class="bd g">ativo</span>' : '<span class="bd r">desativado</span>')}${td('Último acesso', u.ultimoAcesso ? dt(u.ultimoAcesso) : '<span class="mu">nunca</span>')}
@@ -1356,6 +1391,15 @@ function formUser(id) {
         save().then(ok => { if (ok) toast('Salvo.'); }); rv();
       }
     }]);
+}
+function salvarPct() {
+  if (!isGer()) return;
+  const v = Math.round(num(val('cf_pct')));
+  if (!(v >= 0 && v <= 100)) return toast('Digite um número de 0 a 100.', 'err');
+  const antes = pctAtual(); if (v === antes) return toast('Nada mudou.');
+  DB.config.comissaoPct = v;
+  log('cadastro', 'Comissão alterada', `${antes}% → ${v}% da mão de obra`, { antes, depois: v });
+  save().then(ok => { if (ok) toast('Comissão salva.'); rv(); });
 }
 function novoCodigo(id) {
   const u = userById(id); if (!u || !podeGerir(u)) return;
@@ -1518,7 +1562,7 @@ function zerarTudo() {
 function carregarDemo() {
   if (MODO === 'nuvem') { localStorage.setItem(MKEY, 'local'); MODO = 'local'; desligarNuvem(); if (AUTH_OFF) { AUTH_OFF(); AUTH_OFF = null; } }
   DB = novoDB(); DB.demo = true; ME = null;
-  const PRECO_DEMO = { 'Conserto de pneu': 35, 'Montagem': 25, 'Rodízio': 40, 'Rodízio sem montagem': 25, 'Rosca de roda': 30, 'Troca de óleo mineral': 40, 'Troca de óleo semissintético': 50, 'Troca de bico': 15, 'Troca de válvula': 15, 'Vulcanização': 80, 'Troca de pastilha (moto)': 35, 'Troca de relação (moto)': 60, 'Esticar corrente': 10, 'Engraxar corrente': 15, 'Socorro externo': 80 };
+  const PRECO_DEMO = { 'Conserto de pneu': 30, 'Montagem': 20, 'Rodízio': 40, 'Rodízio sem montagem': 25, 'Rosca de roda': 30, 'Troca de óleo mineral': 40, 'Troca de óleo semissintético': 50, 'Troca de bico': 15, 'Troca de válvula': 15, 'Vulcanização': 80, 'Troca de pastilha (moto)': 35, 'Troca de relação (moto)': 60, 'Esticar corrente': 10, 'Engraxar corrente': 15, 'Socorro externo': 80 };
   DB.catalogo.forEach(s => s.preco = PRECO_DEMO[s.nome] || 30);   // preços fictícios, só na demonstração
   const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
   const hoje = dia0(), H = 36e5, MIN = 6e4;

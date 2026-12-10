@@ -372,3 +372,4 @@ label.chk input{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .pseg{display:flex;gap:6px;margin-bottom:10px}
 .pseg button{flex:1;padding:11px 4px;border:1px solid #333;background:#1f1f1f;color:#ddd;border-radius:6px;cursor:pointer;font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.04em;text-transform:uppercase}
 .pseg button.on{background:var(--y);border-color:var(--y);color:#111}
+.com-row label{flex:1}
