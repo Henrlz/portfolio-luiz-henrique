@@ -776,7 +776,7 @@ VIEWS.inicio = () => {
       : `<div class="aviso"><span>${ag.length} atendimento(s) seu(s) aguardando o ADM confirmar o pagamento.</span></div>`; })()}
   <div class="hello">${greet()}, <b>${esc(primeiro(ME.nome))}</b>. ${dataExtenso()}.</div>
   <div class="stats">
-    <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : 'abra para atender'}</small></div>
+    <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : isGer() ? 'abra para atender' : 'o ADM abre o caixa'}</small></div>
     <div class="stat"><span>${isGer() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${isGer() ? 'toda a equipe' : 'atendimentos'}</small></div>
     ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>`
       : `<div class="stat y"><span>Seus serviços hoje</span><b>${R(sp.serv)}</b><small>valor da mão de obra</small></div>`}
@@ -784,7 +784,7 @@ VIEWS.inicio = () => {
   </div>
   <div class="acts">
     <button class="btn y big" onclick="ir('atender')">Novo atendimento</button>
-    <button class="btn lg" onclick="${c ? "ir('caixa')" : 'abrirCaixa()'}">${c ? 'Ver caixa' : 'Abrir caixa'}</button>
+    <button class="btn lg" onclick="${c || !isGer() ? "ir('caixa')" : 'abrirCaixa()'}">${c || !isGer() ? 'Ver caixa' : 'Abrir caixa'}</button>
     ${isGer() ? `<button class="btn lg" onclick="ir('estoque')">Estoque</button>` : `<button class="btn lg" onclick="ir('atendimentos')">Atendimentos</button>`}
   </div>
   <div class="grid2">
@@ -803,7 +803,7 @@ VIEWS.atender = () => {
   const c = caixaAberto();
   const servs = DB.catalogo.filter(s => s.ativo);
   const prods = DB.produtos.filter(p => p.ativo).sort(byNome);
-  return `${c || vaiProCaixa() ? '' : `<div class="aviso"><span>O caixa está fechado.</span><button class="btn sm y" onclick="abrirCaixa()">Abrir caixa</button></div>`}
+  return `${c || vaiProCaixa() ? '' : `<div class="aviso"><span>O caixa está fechado.${isGer() ? '' : ' Peça ao ADM para abrir.'}</span>${isGer() ? '<button class="btn sm y" onclick="abrirCaixa()">Abrir caixa</button>' : ''}</div>`}
   <div class="atender">
     <div>
       <div class="card"><h3>Serviços</h3>
@@ -930,7 +930,7 @@ function gravarAtend(cart, u, cx, aguardar) {
 }
 function finalizarAtend(forcar) {
   const c = caixaAberto(), aguardar = vaiProCaixa();
-  if (!c && !aguardar) return modal('Caixa fechado', '<p>Para finalizar um atendimento o caixa precisa estar aberto.</p>', [{ t: 'Voltar' }, { t: 'Abrir caixa agora', cls: 'y', fn: abrirCaixa }]);
+  if (!c && !aguardar) return modal('Caixa fechado', `<p>Para finalizar um atendimento o caixa precisa estar aberto.${isGer() ? '' : ' Peça ao ADM para abrir o caixa.'}</p>`, isGer() ? [{ t: 'Voltar' }, { t: 'Abrir caixa agora', cls: 'y', fn: abrirCaixa }] : [{ t: 'OK', cls: 'y' }]);
   if (!CART.itens.length) return toast('Adicione pelo menos um serviço ou produto.', 'err');
   if (!forcar) {
     const avisos = [];
@@ -1105,6 +1105,7 @@ function gravarAbertura(u, troco) {
   return c;
 }
 function abrirCaixa() {
+  if (!isGer()) return toast('Só o ADM abre o caixa.', 'err');
   if (caixaAberto()) { toast('O caixa já está aberto.'); return; }
   modal('Abrir caixa', `<p class="mu">Conte o dinheiro que está na gaveta para começar o dia.</p><label>Troco inicial (R$)<input id="m_troco" inputmode="decimal" placeholder="0,00"></label>`,
     [{ t: 'Cancelar' }, {
@@ -1123,6 +1124,7 @@ function gravarMovCx(u, c, tipo, cat, forma, desc, valor) {
   return m;
 }
 function lancarCaixa(tipo) {
+  if (!isGer()) return toast('Lançamentos no caixa são feitos pelo ADM.', 'err');
   if (!caixaAberto()) return toast('Abra o caixa primeiro.', 'err');
   modal(tipo === 'E' ? 'Entrada no caixa' : 'Saída do caixa', `<div class="row"><label>Categoria<select id="m_cat">${opts(tipo === 'E' ? CAT_ENT : CAT_SAI)}</select></label><label>Forma<select id="m_forma">${opts(FORMAS)}</select></label></div>
     <label>Descrição<input id="m_desc" placeholder="${tipo === 'E' ? 'Ex.: venda de bico avulso' : 'Ex.: almoço, compra de cola'}"></label><label>Valor (R$)<input id="m_val" inputmode="decimal" placeholder="0,00"></label>`,
@@ -1154,6 +1156,7 @@ function gravarFechamento(u, c, contado, obs) {
   log('caixa', 'Caixa fechado', `Dinheiro contado: ${R(contado)}`, { caixa: c }, u);   // esperado e diferença ficam só nos dados (fechamento cego)
 }
 function fecharCaixa() {
+  if (!isGer()) return toast('Só o ADM fecha o caixa.', 'err');
   const c = caixaAberto(); if (!c) return;
   const r = resumoCaixa(c);
   modal('Fechar caixa', `${aguardando().length ? `<div class="aviso">${aguardando().length} atendimento(s) ainda aguardando pagamento (${R(sum(aguardando(), 'total'))}). Confirme antes de fechar, se já foram pagos.</div>` : ''}<p>Conte o <b>dinheiro em espécie</b> da gaveta (com o troco) e digite o total.</p>
@@ -1186,6 +1189,11 @@ function tabelaMovCx(l, podeCancelar) {
 }
 VIEWS.caixa = () => {
   const c = caixaAberto(); let h = isGer() ? aguardandoHTML() : '';
+  if (!isGer()) {   // só o ADM mexe no caixa; o funcionário só acompanha o que mandou
+    const meus = aguardando().filter(envolvido);
+    return `<div class="card destaque"><h3>Caixa ${c ? 'aberto' : 'fechado'}</h3><p class="mu">${c ? `Aberto por ${esc(c.un)} às ${hr(c.ts)}.` : 'O ADM ainda não abriu o caixa.'} Só o ADM abre, fecha e lança no caixa. ${vaiProCaixa() ? 'Você lança o serviço e toca em <b>Enviar para o caixa</b>.' : 'Você lança o serviço e o valor entra no caixa aberto pelo ADM.'}</p></div>
+      <div class="card"><h3>Seus serviços aguardando pagamento</h3>${meus.length ? tabelaAtend(meus.slice().reverse()) : vazio('Nada aguardando. Tudo confirmado.')}</div>`;
+  }
   if (!c) h += `<div class="card destaque"><h3>Caixa fechado</h3><p class="mu" style="margin-bottom:12px">Abra o caixa informando o troco da gaveta. Todo atendimento entra aqui automaticamente.</p><button class="btn y big w100" onclick="abrirCaixa()">Abrir caixa</button></div>`;
   else {
     const r = resumoCaixa(c), movs = DB.movCaixa.filter(m => m.caixaId === c.id).slice().reverse();
