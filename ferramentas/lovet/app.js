@@ -15,7 +15,7 @@ const SKEY = 'lovet_sessao_v1', MKEY = 'lovet_modo';
 const FUNCOES = { adm: 'Administração', vet: 'Veterinária' };
 const FORMAS = ['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência'];
 const CAT_SAI = ['Despesa', 'Material', 'Retirada', 'Outros'];
-const ESPECIES = ['Cão', 'Gato', 'Coelho', 'Ave', 'Outro'];
+const ESPECIES = ['Cachorro', 'Gato', 'Coelho', 'Ave', 'Outro'];
 const STATUS = { agendado: 'Agendado', confirmado: 'Confirmado', atendido: 'Atendido', faltou: 'Faltou', cancelado: 'Cancelado' };
 const CORES = ['#3e8e55', '#8f6cc2', '#c97b4a', '#4b80b8', '#c2607f', '#7a8f2e', '#2f9a9a', '#a3863a'];
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -29,7 +29,7 @@ let MODO = (() => {
   if (m) return m === 'demo' ? 'demo' : 'real';
   return localStorage.getItem(KEYS.real) ? 'real' : 'demo';
 })();
-let DB = null, ME = null, VIEW = 'agenda', PIN = '', ERROS = 0, TRAVA = 0;
+let DB = null, ME = null, VIEW = 'agenda', PIN = '', ERROS = 0, TRAVA = 0, ANIMA = true;
 let FA = null, FP = null, PID = null, BUSCA = '', PF = 'andamento';
 const AG = { modo: 'dia', data: 0, ocultos: [], cancel: false, scroll: null };
 const CP = { p: 'hoje', de: '', ate: '' };
@@ -110,6 +110,24 @@ const IC = {
 const PATA_P = '<ellipse cx="6.5" cy="10.5" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.3" rx="1.9" ry="2.5"/><ellipse cx="14" cy="6.3" rx="1.9" ry="2.5"/><ellipse cx="17.5" cy="10.5" rx="1.9" ry="2.4"/><path d="M12 11.6c-2.7 0-5.2 3.3-5.2 5.5 0 1.6 1.2 2.4 2.7 2.4 1.2 0 1.6-.6 2.5-.6s1.3.6 2.5.6c1.5 0 2.7-.8 2.7-2.4 0-2.2-2.5-5.5-5.2-5.5z"/>';
 const logo = (cls = '') => `<span class="logo ${cls}" aria-label="LoVet">Lo<span>V</span>et<i></i></span>`;
 
+/* espécie: ícone e nome sempre à vista */
+const olho = (x, y) => `<circle cx="${x}" cy="${y}" r=".7" fill="currentColor" stroke="none"/>`;
+const ESP_IC = {
+  'Cachorro': svg('<path d="M7.6 7.4C6.2 5.7 4.2 5.3 3.2 6.2c-.9 1 0 4.4 1.5 5.6.9.7 1.9.5 2.5-.3"/><path d="M16.4 7.4c1.4-1.7 3.4-2.1 4.4-1.2.9 1 0 4.4-1.5 5.6-.9.7-1.9.5-2.5-.3"/><path d="M7 9.8C7 7.7 9.2 6 12 6s5 1.7 5 3.8V14c0 3.4-2.2 6-5 6s-5-2.6-5-6z"/><path d="M10.9 15.2h2.2L12 16.4z"/><path d="M12 16.4v1.1"/>' + olho(9.9, 12.2) + olho(14.1, 12.2)),
+  'Gato': svg('<path d="M5 9.6V4.3l4.1 3h5.8l4.1-3v5.3c.6 1 1 2.2 1 3.4 0 4-3.6 7-8 7s-8-3-8-7c0-1.2.4-2.4 1-3.4z"/><path d="M11 15.1h2l-1 1.1z"/><path d="M2.6 14.4l4 .6M3.1 17.1l3.8-1.1M21.4 14.4l-4 .6M20.9 17.1l-3.8-1.1"/>' + olho(9.3, 12.4) + olho(14.7, 12.4)),
+  'Coelho': svg('<path d="M10 9.3C9 7.6 8.4 5.6 8.6 4c.2-1.2 1.6-1.4 2.2-.3.8 1.5 1.2 3.4 1.2 5.1"/><path d="M14 9.3c1-1.7 1.6-3.7 1.4-5.3-.2-1.2-1.6-1.4-2.2-.3-.8 1.5-1.2 3.4-1.2 5.1"/><path d="M6.5 14.6c0-3 2.5-5.5 5.5-5.5s5.5 2.5 5.5 5.5S15 20 12 20s-5.5-2.4-5.5-5.4z"/><path d="M11.2 16.2h1.6l-.8.9z"/>' + olho(10, 13.6) + olho(14, 13.6)),
+  'Ave': svg('<path d="M16 7.6a3 3 0 0 0-5.6 1.4c0 2-1.4 3.6-3.4 4.6l-4 2c5 2 10.5 1.7 13-2 1.3-1.9 1.3-3.7 1-5l3-.7-3-1.3z"/><path d="M9 16.9 8 20M12 16.7l-.5 3.3"/>' + olho(15.1, 7.7)),
+  'Outro': IC.pata
+};
+const espIc = e => ESP_IC[e] || IC.pata;
+const espNome = e => e || 'Outro';
+const espChip = a => `<span class="esp">${espIc(a.especie)}${esc(espNome(a.especie))}</span>`;
+const corVet = a => { const v = a && user(a.vetId); return v ? v.cor : 'var(--verde)'; };
+const avatar = (a, cls = '') => `<div class="av esp-av ${cls}" style="--c:${corVet(a)}" title="${esc(espNome(a.especie))}">${espIc(a.especie)}</div>`;
+
+/* saudação pelo horário */
+function saud(d = new Date()) { const h = d.getHours(); return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
+
 /* ---------------- dados ---------------- */
 const configPadrao = () => ({
   clinica: 'LoVet', abre: 7, fecha: 19, passo: 30, dias: [1, 2, 3, 4, 5, 6],
@@ -136,6 +154,7 @@ function load() {
   catch (e) { localStorage.setItem(KEYS[MODO] + '_corrompido_' + Date.now(), raw); DB = novoDB(); }
   const base = novoDB();
   for (const k in base) if (DB[k] === undefined) DB[k] = base[k];
+  DB.animais.forEach(a => { if (a.especie === 'Cão') a.especie = 'Cachorro'; });
   DB.config = Object.assign(configPadrao(), DB.config || {});
 }
 function save() {
@@ -179,7 +198,7 @@ function proximo(animalId) {
 function patinhas(p, i) {
   if (p.sessoes > 20) return `<div class="barra"><i style="width:${Math.min(100, i.usadas / p.sessoes * 100)}%"></i><i class="m" style="width:${Math.min(100, i.marcadas / p.sessoes * 100)}%"></i></div>`;
   let h = '';
-  for (let k = 0; k < p.sessoes; k++) h += `<svg class="${k < i.usadas ? 'feita' : k < i.usadas + i.marcadas ? 'marcada' : ''}" viewBox="0 0 24 24" aria-hidden="true">${PATA_P}</svg>`;
+  for (let k = 0; k < p.sessoes; k++) h += `<svg style="--i:${k}" class="${k < i.usadas ? 'feita' : k < i.usadas + i.marcadas ? 'marcada' : ''}" viewBox="0 0 24 24" aria-hidden="true">${PATA_P}</svg>`;
   return `<div class="patas" title="${i.usadas} feitas, ${i.marcadas} marcadas, ${i.livres} a marcar">${h}</div>`;
 }
 
@@ -230,12 +249,13 @@ function render() {
   if (gs) AG.scroll = { k: AG.modo + AG.data, t: gs.scrollTop, l: gs.scrollLeft };
   if (!ME) { root.innerHTML = DB.users.length ? telaLogin() : telaInicio(); return; }
   if (!VIEWS[VIEW] || (VIEW === 'caixa' && !podeCaixa())) VIEW = 'agenda';
-  root.innerHTML = shell(VIEW, VIEWS[VIEW]());
+  const anima = ANIMA; ANIMA = false;     // anima só quando muda de tela, não a cada atualização
+  root.innerHTML = shell(VIEW, VIEWS[VIEW](), anima);
   if (VIEW === 'agenda') posAgenda();
 }
-function ir(v) { VIEW = v; render(); window.scrollTo(0, 0); }
+function ir(v) { VIEW = v; ANIMA = true; render(); window.scrollTo(0, 0); }
 
-function shell(v, corpo) {
+function shell(v, corpo, anima) {
   const nav = [['agenda', 'Agenda', IC.agenda], ['pacientes', 'Pacientes', IC.pata], ['pacotes', 'Pacotes', IC.pacote],
     podeCaixa() && ['caixa', 'Caixa', IC.caixa], ['ajustes', 'Ajustes', IC.ajustes]].filter(Boolean);
   const at = v === 'paciente' ? 'pacientes' : v;
@@ -245,7 +265,7 @@ function shell(v, corpo) {
       <button class="eu" data-act="menuEu"><i style="background:${ME.cor}"></i><span><b>${esc(curto(ME.nome))}</b><small>${FUNCOES[ME.role]}</small></span></button>
     </header>
     <nav class="nav">${nav.map(([k, t, ic]) => `<button data-act="ir" data-id="${k}" class="${k === at ? 'on' : ''}">${ic}<span>${t}</span></button>`).join('')}</nav>
-    <main class="conteudo v-${v}">${corpo}</main>
+    <main class="conteudo v-${v}${anima ? ' anima' : ''}">${corpo}</main>
   </div>`;
 }
 
@@ -276,8 +296,8 @@ function telaLogin() {
   <div class="entrada"><div class="ent-c">
     ${logo('xl')}
     <p class="sub">${esc(DB.config.clinica !== 'LoVet' ? DB.config.clinica : 'Agenda da clínica')}</p>
-    <p>Digite seu código de acesso</p>
-    <div class="pins" id="pins">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < PIN.length ? 'on' : ''}"></i>`).join('')}</div>
+    <p class="ola-l"><b>${saud()}!</b> Digite seu código de acesso</p>
+    <div class="pins" id="pins">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < PIN.length ? 'on' : ''}${i === PIN.length - 1 ? ' novo' : ''}"></i>`).join('')}</div>
     <p class="erro">${trav ? 'Muitas tentativas. Aguarde 30 segundos.' : ERROS ? 'Código não encontrado.' : '&nbsp;'}</p>
     <div class="teclado">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => tecla(n)).join('')}<span></span>${tecla(0)}${tecla('apaga', IC.apaga)}</div>
     ${MODO === 'demo' ? `<div class="dica"><b>Códigos da demonstração</b>
@@ -303,9 +323,40 @@ ACT.tecla = d => {
   const p = $('#pins'); if (p) { p.classList.add('treme'); }
 };
 function entrar(u) {
-  ME = u; ERROS = 0; VIEW = 'agenda'; AG.data = dia0(); AG.ocultos = [];
+  ME = u; ERROS = 0; VIEW = 'agenda'; AG.data = dia0(); AG.ocultos = []; ANIMA = true;
   localStorage.setItem(SKEY, JSON.stringify({ uid: u.id, modo: MODO, ate: Date.now() + SESSAO_H * 36e5 }));
   render();
+  boasVindas(u);
+}
+/* resumo do dia de quem entrou */
+function resumoHoje(u) {
+  const h0 = dia0(), h1 = addDias(h0, 1);
+  const hoje = DB.atend.filter(a => a.inicio >= h0 && a.inicio < h1 && a.status !== 'cancelado');
+  const meus = u.atende ? hoje.filter(a => a.vetId === u.id) : hoje;
+  const prox = meus.filter(a => ativoSt(a) && a.inicio + a.dur * 6e4 > Date.now()).sort((a, b) => a.inicio - b.inicio)[0];
+  const n = meus.length;
+  const txt = n ? `${u.atende ? 'Você tem' : 'A clínica tem'} <b>${n} ${n === 1 ? 'atendimento' : 'atendimentos'}</b> hoje`
+    : u.atende ? 'Sua agenda está livre hoje' : 'Nenhum atendimento marcado para hoje';
+  const an = prox && animal(prox.animalId);
+  return txt + (an ? ` · próximo às <b>${hora(prox.inicio)}</b>: <span class="esp-in">${espIc(an.especie)}${esc(an.nome)}</span>` : '');
+}
+/* boas-vindas: bom dia / boa tarde / boa noite, com patinhas caminhando */
+function boasVindas(u) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const d = document.createElement('div');
+  d.className = 'boas';
+  d.innerHTML = `<div class="boas-c">
+    <div class="trilha">${[0, 1, 2, 3, 4, 5].map(i => `<svg style="--i:${i}" viewBox="0 0 24 24" aria-hidden="true">${PATA_P}</svg>`).join('')}</div>
+    <p class="boas-s">${saud()},</p>
+    <h1>${esc(curto(u.nome))}</h1>
+    <p class="boas-d">${dataLonga(Date.now())}</p>
+    <p class="boas-r">${resumoHoje(u)}</p>
+  </div>`;
+  document.body.appendChild(d);
+  let foi = false;
+  const sai = () => { if (foi) return; foi = true; d.classList.add('sai'); setTimeout(() => d.remove(), 450); };
+  d.addEventListener('click', sai);
+  setTimeout(sai, 2600);
 }
 function sair() { ME = null; PIN = ''; localStorage.removeItem(SKEY); fechar(); render(); }
 function setModo(m) {
@@ -343,7 +394,8 @@ VIEWS.agenda = () => {
   const tit = AG.modo === 'dia' ? dataLonga(AG.data)
     : `${dataCurta(s0)} a ${dataCurta(addDias(s0, 6))}`;
   const hoje = AG.modo === 'dia' ? AG.data === dia0() : s0 === semana0(Date.now());
-  return `<div class="ag-barra">
+  return `<div class="ola"><h1>${saud()}, ${esc(curto(ME.nome))}</h1><p>${resumoHoje(ME)}</p></div>
+    <div class="ag-barra">
       <div class="ag-nav">
         <button class="ic" data-act="agMove" data-id="-1" aria-label="Anterior">${IC.ant}</button>
         <button class="btn ${hoje ? 'on' : ''}" data-act="agHoje">Hoje</button>
@@ -399,10 +451,10 @@ function evHtml(x, ini, mostraVet) {
   const h = Math.max(a.dur * PXM - 3, 20), w = 100 / x.n;
   const sn = a.pacoteId ? sessaoNum(a) : '';
   const ic = a.status === 'atendido' ? `<em class="sti">${IC.ok}</em>` : a.status === 'confirmado' ? '<em class="sti c" title="Confirmado"></em>' : '';
-  return `<button class="ev st-${a.status}${h < 40 ? ' baixo' : ''}" data-act="verAg" data-id="${a.id}" title="${esc(an.nome + ' · ' + (t.nome || '') + ' · ' + STATUS[a.status])}"
-    style="top:${(x.s - ini) * PXM + 1}px;height:${h}px;left:calc(${x.lane * w}% + 3px);width:calc(${w}% - 6px);--c:${v.cor || '#888'}">
+  return `<button class="ev st-${a.status}${h < 40 ? ' baixo' : ''}" data-act="verAg" data-id="${a.id}" title="${esc(an.nome + ' (' + espNome(an.especie) + ') · ' + (t.nome || '') + ' · ' + STATUS[a.status])}"
+    style="top:${(x.s - ini) * PXM + 1}px;height:${h}px;left:calc(${x.lane * w}% + 3px);width:calc(${w}% - 6px);--c:${v.cor || '#888'};--d:${Math.min(700, Math.round((x.s - ini) / 60 * 45))}ms">
     <span class="ev-l1"><span>${hora(a.inicio)}</span>${ic}</span>
-    <b>${esc(an.nome || '?')}</b>
+    <b>${espIc(an.especie)}${esc(an.nome || '?')}</b>
     <span class="ev-l3">${mostraVet ? esc(curto(v.nome)) + ' · ' : ''}${esc(t.nome || '')}${sn ? ' · ' + sn : ''}</span>
   </button>`;
 }
@@ -450,11 +502,11 @@ function posAgenda() {
   const alvo = ag ? ag.offsetTop - 90 : primeiro ? primeiro.offsetTop - 20 : 0;
   gs.scrollTop = Math.max(0, alvo);
 }
-ACT.agMove = d => { AG.data = addDias(AG.data, +d * (AG.modo === 'dia' ? 1 : 7)); render(); };
-ACT.agHoje = () => { AG.data = dia0(); render(); };
+ACT.agMove = d => { AG.data = addDias(AG.data, +d * (AG.modo === 'dia' ? 1 : 7)); ANIMA = true; render(); };
+ACT.agHoje = () => { AG.data = dia0(); ANIMA = true; render(); };
 ACT.abrirData = () => { const i = $('#agDataIn'); if (!i) return; try { i.showPicker(); } catch (e) { i.focus(); i.click(); } };
-ACT.agModo = m => { AG.modo = m; render(); };
-ACT.agDia = d => { AG.data = +d; AG.modo = 'dia'; render(); };
+ACT.agModo = m => { AG.modo = m; ANIMA = true; render(); };
+ACT.agDia = d => { AG.data = +d; AG.modo = 'dia'; ANIMA = true; render(); };
 ACT.agVet = id => { AG.ocultos = AG.ocultos.includes(id) ? AG.ocultos.filter(x => x !== id) : AG.ocultos.concat(id); render(); };
 CHG.agData = el => { if (el.value) { AG.data = fromIso(el.value); render(); } };
 CHG.agCancel = el => { AG.cancel = el.checked; render(); };
@@ -508,8 +560,8 @@ function buscaAnimal(alvo) {
 }
 function pacienteEscolhido(an, troca) {
   const t = tutor(an.tutorId) || {};
-  return `<div class="escolhido"><div class="av" style="--c:${(user(an.vetId) || {}).cor || 'var(--verde)'}">${esc(an.nome.charAt(0))}</div>
-    <div><b>${esc(an.nome)}</b><small>${esc([an.especie, an.raca].filter(Boolean).join(' · '))} · ${esc(t.nome || '')}</small></div>
+  return `<div class="escolhido">${avatar(an)}
+    <div><b>${esc(an.nome)}</b><small>${espChip(an)}${an.raca ? ' ' + esc(an.raca) : ''} · ${esc(t.nome || '')}</small></div>
     ${troca ? `<button type="button" class="lnk" data-act="${troca}">trocar</button>` : ''}</div>`;
 }
 function formAg() {
@@ -569,7 +621,7 @@ INP.acharAnimal = el => {
   if (!box) return;
   if (q.length < 1) { box.innerHTML = ''; return; }
   const l = DB.animais.filter(a => !a.inativo).filter(a => { const t = tutor(a.tutorId) || {}; return norm(a.nome).includes(q) || norm(t.nome).includes(q) || (qd.length >= 3 && dig(t.tel).includes(qd)); }).sort(byNome).slice(0, 8);
-  box.innerHTML = l.length ? l.map(a => { const t = tutor(a.tutorId) || {}; return `<button type="button" data-act="escolheAnimal" data-id="${a.id}" data-v="${alvo}"><b>${esc(a.nome)}</b><small>${esc(a.especie)} · ${esc(t.nome || '')}</small></button>`; }).join('') : '<p class="mu small">Nenhum paciente com esse nome.</p>';
+  box.innerHTML = l.length ? l.map(a => { const t = tutor(a.tutorId) || {}; return `<button type="button" data-act="escolheAnimal" data-id="${a.id}" data-v="${alvo}"><b class="esp-in">${espIc(a.especie)}${esc(a.nome)}</b><small>${esc(espNome(a.especie))}${a.raca ? ' · ' + esc(a.raca) : ''} · ${esc(t.nome || '')}</small></button>`; }).join('') : '<p class="mu small">Nenhum paciente com esse nome.</p>';
 };
 ACT.escolheAnimal = (id, el) => {
   if (el.dataset.v === 'fa') { faAnimal(id); formAg(); }
@@ -672,11 +724,12 @@ ACT.verAg = id => {
   if (!a.pacoteId && falta > 0 && podeCaixa() && a.status !== 'cancelado') botoes.push(`<button class="btn" data-act="receber" data-id="atend:${a.id}">Receber ${R(falta)}</button>`);
   botoes.push(`<button class="btn" data-act="verPac" data-id="${an.id}">Ficha do paciente</button>`);
   if (isAdm() && !pagoRef('atend', a.id)) botoes.push(`<button class="btn perigo" data-act="agExcluir" data-id="${a.id}">Excluir</button>`);
-  modal(`${cabModal(esc(an.nome || '?'), `${dataLonga(a.inicio)} · ${hora(a.inicio)} às ${hora(fim)}`)}
+  modal(`${cabModal(`<span class="esp-in gd">${espIc(an.especie)}${esc(an.nome || '?')}</span>`, `${dataLonga(a.inicio)} · ${hora(a.inicio)} às ${hora(fim)}`)}
     <div class="kv">
       <div><span>Situação</span><b><span class="st st-${a.status}">${STATUS[a.status]}</span></b>${a.status === 'faltou' && a.pacoteId ? `<small>${a.desconta ? 'descontada do pacote' : 'não descontada (reposição)'}</small>` : ''}</div>
       <div><span>Veterinária</span><b><i class="pt" style="background:${v.cor}"></i>${esc(v.nome || '—')}</b></div>
       <div><span>Atendimento</span><b>${esc(ti.nome || '—')}</b></div>
+      <div><span>Paciente</span><b>${espChip(an)}</b><small>${esc([an.raca, an.sexo, idade(an.nasc)].filter(Boolean).join(' · '))}</small></div>
       <div><span>Tutor</span><b>${esc(t.nome || '—')}</b><small>${esc(t.tel || '')}</small></div>
       ${linhaPac}
     </div>
@@ -774,8 +827,8 @@ function listaPac() {
     const t = tutor(a.tutorId) || {}, p = pacotesAbertos(a.id)[0], pr = proximo(a.id), v = user(a.vetId);
     const i = p && pacInfo(p);
     return `<button class="item" data-act="verPac" data-id="${a.id}">
-      <div class="av" style="--c:${v ? v.cor : 'var(--verde)'}">${esc(a.nome.charAt(0))}</div>
-      <div class="item-c"><b>${esc(a.nome)}</b><small>${esc([a.especie, a.raca].filter(Boolean).join(' · '))} · ${esc(t.nome || '')}</small></div>
+      ${avatar(a)}
+      <div class="item-c"><b>${esc(a.nome)}</b><small>${espChip(a)}${a.raca ? ' ' + esc(a.raca) : ''}</small><small>Tutor: ${esc(t.nome || '—')}</small></div>
       <div class="item-d">${p ? `<span class="tag">${i.usadas}/${p.sessoes} sessões</span>` : ''}${pr ? `<small>próximo ${dataCurta(pr.inicio)} ${hora(pr.inicio)}</small>` : ''}</div>
     </button>`;
   }).join('')}</div>`;
@@ -793,11 +846,11 @@ VIEWS.paciente = () => {
   const h0 = dia0();
   const fut = ats.filter(x => x.inicio >= h0 && ativoSt(x));
   const hist = ats.filter(x => !(x.inicio >= h0 && ativoSt(x))).reverse();
-  const dados = [a.especie, a.raca, a.sexo, idade(a.nasc), a.peso ? fmtN(a.peso).replace(',00', '') + ' kg' : ''].filter(Boolean).join(' · ');
+  const dados = [a.raca, a.sexo, idade(a.nasc), a.peso ? fmtN(a.peso).replace(',00', '') + ' kg' : ''].filter(Boolean).join(' · ');
   return `<button class="voltar" data-act="ir" data-id="pacientes">${IC.ant}Pacientes</button>
   <div class="pac-topo">
-    <div class="av gd" style="--c:${v ? v.cor : 'var(--verde)'}">${esc(a.nome.charAt(0))}</div>
-    <div class="pac-nome"><h1>${esc(a.nome)}</h1><p class="mu">${esc(dados)}</p></div>
+    ${avatar(a, 'gd')}
+    <div class="pac-nome"><h1>${esc(a.nome)}</h1><p class="mu">${espChip(a)} ${esc(dados)}</p></div>
     <div class="acoes-l">
       ${vetsAgendaveis().length ? `<button class="btn pri" data-act="agendarPac">${IC.agenda}Agendar</button>` : ''}
       <button class="btn" data-act="venderPac">${IC.pacote}Vender pacote</button>
@@ -845,7 +898,7 @@ function linhaPacote(p, comAnimal) {
   const fim = p.encerrado || i.restam <= 0;
   return `<button class="pk ${fim ? 'fim' : ''}" data-act="verPacote" data-id="${p.id}">
     <div class="pk-c">
-      <b>${comAnimal ? esc(an.nome) + ' · ' : ''}${esc(p.nome)}${fim ? ' <span class="tag cinza">encerrado</span>' : i.restam <= 2 ? ' <span class="tag alerta">acabando</span>' : ''}</b>
+      <b>${comAnimal ? `<span class="esp-in">${espIc(an.especie)}${esc(an.nome)}</span> · ` : ''}${esc(p.nome)}${fim ? ' <span class="tag cinza">encerrado</span>' : i.restam <= 2 ? ' <span class="tag alerta">acabando</span>' : ''}</b>
       <small><i class="pt" style="background:${v.cor}"></i>${esc(curto(v.nome))} · desde ${dataCurta(p.criadoEm)}${venc}</small>
       ${patinhas(p, i)}
       <small>${i.usadas} ${i.usadas === 1 ? 'feita' : 'feitas'} · ${i.marcadas} ${i.marcadas === 1 ? 'marcada' : 'marcadas'} · ${i.livres} a marcar</small>
@@ -864,9 +917,9 @@ function formPaciente(a, tutorFixo) {
   modal(`<form class="frm" data-form="salvaPac" data-id="${a ? a.id : ''}" data-tutor="${fixo ? t.id : ''}">
     ${cabModal(a ? 'Editar paciente' : 'Novo paciente')}
     <h4>Animal</h4>
+    <div class="campo"><span>Espécie</span><div class="especies">${ESPECIES.map(e => `<label class="espc"><input type="radio" name="especie" value="${e}" ${(a ? espNome(a.especie) : 'Cachorro') === e ? 'checked' : ''}><span>${espIc(e)}${e}</span></label>`).join('')}</div></div>
     <div class="g2">
       <label>Nome<input name="nome" value="${esc(a ? a.nome : '')}" required maxlength="40"></label>
-      <label>Espécie<select name="especie">${opts(ESPECIES, a ? a.especie : 'Cão')}</select></label>
       <label>Raça<input name="raca" value="${esc(a ? a.raca : '')}" maxlength="40" placeholder="SRD"></label>
       <label>Sexo<select name="sexo">${opts([['', '—'], 'Macho', 'Fêmea'], a ? a.sexo : '')}</select></label>
       <label>Nascimento (aprox.)<input type="date" name="nasc" value="${esc(a ? a.nasc || '' : '')}"></label>
@@ -925,7 +978,7 @@ VIEWS.pacotes = () => {
     ${PF === 'receber' && totRec > 0 ? `<p class="resumo-l">Total a receber: <b>${R(totRec)}</b></p>` : ''}
     <div class="lista-pk">${l.length ? l.map(x => linhaPacote(x.p, true)).join('') : `<div class="card">${vazio('Nada por aqui.')}</div>`}</div>`;
 };
-ACT.pf = k => { PF = k; render(); };
+ACT.pf = k => { PF = k; ANIMA = true; render(); };
 ACT.venderPac0 = () => venderPacote('');
 function venderPacote(animalId, voltarAg) {
   const m = DB.modelos.filter(x => x.ativo)[0];
@@ -1344,23 +1397,23 @@ function gerarDemo() {
   const precos = { 5: 425, 10: 800, 20: 1500 };
   DB.modelos.forEach(m => { m.valor = precos[m.sessoes] || 0; m.validadeDias = m.sessoes * 9; });
   const DADOS = [
-    ['Ana Ribeiro', '(43) 90000-0101', [['Thor', 'Cão', 'Golden Retriever', 'Macho', 'Pós-operatório de ruptura de ligamento cruzado (joelho direito). Apoio parcial do membro.', 31]]],
-    ['Carlos Mendes', '(43) 90000-0102', [['Mel', 'Cão', 'Dachshund', 'Fêmea', 'Doença do disco intervertebral (T12-T13), reabilitação neurológica. Já anda com apoio.', 7.8]]],
-    ['Fernanda Souza', '(43) 90000-0103', [['Nina', 'Gato', 'SRD', 'Fêmea', 'Fratura de fêmur consolidada. Ganho de massa muscular.', 3.9], ['Bob', 'Cão', 'Shih-tzu', 'Macho', 'Displasia coxofemoral leve.', 6.2]]],
-    ['Ricardo Alves', '(43) 90000-0104', [['Zeus', 'Cão', 'Pastor Alemão', 'Macho', 'Displasia coxofemoral bilateral, controle de dor e fortalecimento.', 36]]],
-    ['Juliana Costa', '(43) 90000-0105', [['Luna', 'Cão', 'Border Collie', 'Fêmea', 'Tendinite bicipital no membro torácico esquerdo.', 17]]],
-    ['Rafael Nogueira', '(43) 90000-0106', [['Fred', 'Cão', 'Buldogue Francês', 'Macho', 'Pós-operatório de hemilaminectomia. Cuidado com calor e esforço.', 12.5]]],
+    ['Ana Ribeiro', '(43) 90000-0101', [['Thor', 'Cachorro', 'Golden Retriever', 'Macho', 'Pós-operatório de ruptura de ligamento cruzado (joelho direito). Apoio parcial do membro.', 31]]],
+    ['Carlos Mendes', '(43) 90000-0102', [['Mel', 'Cachorro', 'Dachshund', 'Fêmea', 'Doença do disco intervertebral (T12-T13), reabilitação neurológica. Já anda com apoio.', 7.8]]],
+    ['Fernanda Souza', '(43) 90000-0103', [['Nina', 'Gato', 'SRD', 'Fêmea', 'Fratura de fêmur consolidada. Ganho de massa muscular.', 3.9], ['Bob', 'Cachorro', 'Shih-tzu', 'Macho', 'Displasia coxofemoral leve.', 6.2]]],
+    ['Ricardo Alves', '(43) 90000-0104', [['Zeus', 'Cachorro', 'Pastor Alemão', 'Macho', 'Displasia coxofemoral bilateral, controle de dor e fortalecimento.', 36]]],
+    ['Juliana Costa', '(43) 90000-0105', [['Luna', 'Cachorro', 'Border Collie', 'Fêmea', 'Tendinite bicipital no membro torácico esquerdo.', 17]]],
+    ['Rafael Nogueira', '(43) 90000-0106', [['Fred', 'Cachorro', 'Buldogue Francês', 'Macho', 'Pós-operatório de hemilaminectomia. Cuidado com calor e esforço.', 12.5]]],
     ['Márcia Tanaka', '(43) 90000-0107', [['Mia', 'Gato', 'Persa', 'Fêmea', 'Obesidade; perda de peso com hidroesteira.', 6.8]]],
-    ['Diego Martins', '(43) 90000-0108', [['Toby', 'Cão', 'Labrador', 'Macho', 'Artrose nos cotovelos, idoso.', 34]]],
-    ['Larissa Duarte', '(43) 90000-0109', [['Pipoca', 'Cão', 'Poodle', 'Fêmea', 'Luxação de patela grau III, pós-cirúrgico.', 4.1]]],
-    ['Camila Rocha', '(43) 90000-0110', [['Amora', 'Cão', 'Beagle', 'Fêmea', 'Idosa, manutenção de mobilidade.', 14]]],
-    ['Sérgio Lima', '(43) 90000-0111', [['Bento', 'Cão', 'SRD', 'Macho', 'Atropelamento; reabilitação do membro pélvico direito.', 19]]],
-    ['Gustavo Pires', '(43) 90000-0114', [['Max', 'Cão', 'Golden Retriever', 'Macho', 'Displasia de cotovelo; pós-operatório de artroscopia.', 29]]],
-    ['Tatiane Moura', '(43) 90000-0115', [['Frida', 'Cão', 'Pug', 'Fêmea', 'Paresia dos membros pélvicos; fisioterapia neurológica.', 8.4]]],
+    ['Diego Martins', '(43) 90000-0108', [['Toby', 'Cachorro', 'Labrador', 'Macho', 'Artrose nos cotovelos, idoso.', 34]]],
+    ['Larissa Duarte', '(43) 90000-0109', [['Pipoca', 'Cachorro', 'Poodle', 'Fêmea', 'Luxação de patela grau III, pós-cirúrgico.', 4.1]]],
+    ['Camila Rocha', '(43) 90000-0110', [['Amora', 'Cachorro', 'Beagle', 'Fêmea', 'Idosa, manutenção de mobilidade.', 14]]],
+    ['Sérgio Lima', '(43) 90000-0111', [['Bento', 'Cachorro', 'SRD', 'Macho', 'Atropelamento; reabilitação do membro pélvico direito.', 19]]],
+    ['Gustavo Pires', '(43) 90000-0114', [['Max', 'Cachorro', 'Golden Retriever', 'Macho', 'Displasia de cotovelo; pós-operatório de artroscopia.', 29]]],
+    ['Tatiane Moura', '(43) 90000-0115', [['Frida', 'Cachorro', 'Pug', 'Fêmea', 'Paresia dos membros pélvicos; fisioterapia neurológica.', 8.4]]],
     ['Vinícius Araújo', '(43) 90000-0116', [['Simba', 'Gato', 'Maine Coon', 'Macho', 'Pós-operatório de fratura de pelve.', 7.2]]],
-    ['Renata Campos', '(43) 90000-0117', [['Cacau', 'Cão', 'Spitz Alemão', 'Fêmea', 'Luxação de patela bilateral.', 3.6], ['Pandora', 'Cão', 'SRD', 'Fêmea', 'Idosa com artrose; manutenção.', 11]]],
-    ['Eduardo Freitas', '(43) 90000-0118', [['Apolo', 'Cão', 'Husky Siberiano', 'Macho', 'Lesão de ligamento cruzado, tratamento conservador.', 24]]],
-    ['Aline Barros', '(43) 90000-0119', [['Dudu', 'Cão', 'Lhasa Apso', 'Macho', 'Hérnia de disco cervical; controle de dor.', 7]]]
+    ['Renata Campos', '(43) 90000-0117', [['Cacau', 'Cachorro', 'Spitz Alemão', 'Fêmea', 'Luxação de patela bilateral.', 3.6], ['Pandora', 'Coelho', 'Mini Lop', 'Fêmea', 'Fraqueza nos membros posteriores após pododermatite.', 2.1]]],
+    ['Eduardo Freitas', '(43) 90000-0118', [['Apolo', 'Cachorro', 'Husky Siberiano', 'Macho', 'Lesão de ligamento cruzado, tratamento conservador.', 24]]],
+    ['Aline Barros', '(43) 90000-0119', [['Dudu', 'Cachorro', 'Lhasa Apso', 'Macho', 'Hérnia de disco cervical; controle de dor.', 7]]]
   ];
   const agora = Date.now(), hoje = dia0(), seg = semana0(hoje);
   const horas = [8, 14, 9, 15, 10, 16, 11, 17], usoH = [0, 0, 0];
@@ -1403,7 +1456,7 @@ function gerarDemo() {
     });
   });
   /* pacientes novos: só a avaliação marcada */
-  [['Patrícia Gomes', '(43) 90000-0112', 'Kiara', 'Gato', 'Siamês', 'Fêmea', 'Encaminhada por fraqueza nos membros pélvicos.', 0, 13], ['Bruno Teixeira', '(43) 90000-0113', 'Rocky', 'Cão', 'Rottweiler', 'Macho', 'Encaminhado após cirurgia de quadril.', 1, 13]].forEach(([tn, tel, nome, especie, raca, sexo, obs, dd, h], i) => {
+  [['Patrícia Gomes', '(43) 90000-0112', 'Kiara', 'Gato', 'Siamês', 'Fêmea', 'Encaminhada por fraqueza nos membros pélvicos.', 0, 13], ['Bruno Teixeira', '(43) 90000-0113', 'Rocky', 'Cachorro', 'Rottweiler', 'Macho', 'Encaminhado após cirurgia de quadril.', 1, 13]].forEach(([tn, tel, nome, especie, raca, sexo, obs, dd, h], i) => {
     const tu = { id: 'tn' + i + uid(), nome: tn, tel, email: '', criadoEm: agora }; DB.tutores.push(tu);
     const v = V[i + 1];
     const an = { id: 'an' + i + uid(), tutorId: tu.id, nome, especie, raca, sexo, nasc: '', peso: 0, obs, vetId: v.id, criadoEm: agora }; DB.animais.push(an);

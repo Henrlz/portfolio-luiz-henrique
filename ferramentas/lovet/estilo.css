@@ -125,8 +125,8 @@ code{font-family:ui-monospace,Consolas,monospace;letter-spacing:.1em;color:var(-
 .chip.off i{background:transparent}
 .chk.mini{font-size:12.5px;color:var(--mu);font-weight:600;margin-left:auto;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .chk.mini input{accent-color:var(--verde)}
-.grade-scroll{overflow:auto;max-height:calc(100vh - 245px);max-height:calc(100dvh - 245px);min-height:380px;border:1px solid var(--linha);border-radius:var(--r);background:var(--surf);overscroll-behavior:contain}
-@media (max-width:899px){.grade-scroll{max-height:calc(100dvh - 300px)}}
+.grade-scroll{overflow:auto;max-height:calc(100vh - 305px);max-height:calc(100dvh - 305px);min-height:380px;border:1px solid var(--linha);border-radius:var(--r);background:var(--surf);overscroll-behavior:contain}
+@media (max-width:899px){.grade-scroll{max-height:calc(100dvh - 330px)}}
 .grade{min-width:100%;width:max-content}
 .gh,.gb{display:grid;grid-template-columns:54px repeat(var(--n),minmax(150px,1fr))}
 .semana .gh,.semana .gb{grid-template-columns:54px repeat(var(--n),minmax(124px,1fr))}
@@ -324,3 +324,73 @@ button.item:hover{background:var(--bg)}
 #toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,16px);background:var(--tx);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:70;max-width:92vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:900px){#toast{bottom:26px}}
+
+/* ---------- espécie ---------- */
+.esp{display:inline-flex;align-items:center;gap:4px;background:var(--verde-cl);color:var(--verde-esc);border-radius:999px;padding:1px 9px 1px 6px;font-weight:800;font-size:12px;vertical-align:1px;white-space:nowrap}
+.esp svg{width:15px;height:15px;flex:none}
+.esp-in{display:inline-flex;align-items:center;gap:5px}
+.esp-in svg{width:16px;height:16px;flex:none;color:var(--verde)}
+.esp-in.gd svg{width:24px;height:24px}
+.ev b svg{width:14px;height:14px;margin-right:3px;vertical-align:-2px;color:color-mix(in srgb,var(--c) 80%,#000)}
+.av.esp-av svg{width:58%;height:58%}
+.res b.esp-in{display:flex}
+.especies{display:flex;flex-wrap:wrap;gap:6px}
+.frm label.espc{display:inline-block;position:relative}
+.espc input{position:absolute;opacity:0;pointer-events:none}
+.espc span{display:inline-flex;align-items:center;gap:6px;padding:7px 13px 7px 10px;border-radius:999px;border:1px solid var(--linha);background:var(--surf);font-weight:800;color:var(--tx);cursor:pointer;font-size:14px;transition:background .15s,border-color .15s,color .15s}
+.espc span svg{width:20px;height:20px}
+.espc input:checked+span{background:var(--verde-cl);border-color:var(--verde);color:var(--verde-esc)}
+.espc input:focus-visible+span{box-shadow:0 0 0 3px var(--verde-cl)}
+
+/* ---------- saudação ---------- */
+.ola{margin-bottom:12px}
+.ola h1{font-size:22px}
+.ola p{color:var(--mu);font-size:14px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ola p b{color:var(--tx)}
+.ola .esp-in{font-weight:800;color:var(--tx)}
+.ola-l b{color:var(--verde)}
+.boas{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:var(--bg);text-align:center;padding:24px;animation:boasEntra .35s ease both;cursor:pointer}
+.boas.sai{animation:boasSai .45s ease forwards}
+.boas-c{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:440px}
+.boas-s{font-size:20px;color:var(--mu);font-weight:700;opacity:0;animation:sobeSuave .5s .35s ease forwards}
+.boas h1{font-size:clamp(34px,8vw,52px);color:var(--verde);opacity:0;animation:sobeSuave .55s .5s cubic-bezier(.2,.8,.3,1.2) forwards}
+.boas-d{color:var(--mu);font-weight:600;opacity:0;animation:sobeSuave .5s .7s ease forwards}
+.boas-r{margin-top:10px;background:var(--surf);border:1px solid var(--linha);border-radius:999px;padding:8px 16px;font-size:14px;color:var(--mu);opacity:0;animation:sobeSuave .5s .9s ease forwards;display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+.boas-r b{color:var(--tx)}
+.trilha{display:flex;gap:10px;margin-bottom:18px;height:40px;align-items:center}
+.trilha svg{width:24px;height:24px;fill:var(--verde);opacity:0;animation:pisa .35s calc(var(--i) * .13s) ease forwards}
+.trilha svg:nth-child(odd){transform:translateY(9px) rotate(-12deg);fill:var(--lilas)}
+.trilha svg:nth-child(even){transform:translateY(-6px) rotate(12deg)}
+@keyframes pisa{from{opacity:0;scale:.3}60%{opacity:1;scale:1.18}to{opacity:1;scale:1}}
+@keyframes boasEntra{from{opacity:0}to{opacity:1}}
+@keyframes boasSai{to{opacity:0;transform:scale(1.03)}}
+@keyframes sobeSuave{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* ---------- animações ---------- */
+.anima>*{animation:sobeSuave .4s ease both}
+.anima>*:nth-child(2){animation-delay:.05s}
+.anima>*:nth-child(3){animation-delay:.1s}
+.anima>*:nth-child(4){animation-delay:.15s}
+.anima>*:nth-child(n+5){animation-delay:.2s}
+.anima .ev{animation:surgeEv .4s var(--d,0ms) cubic-bezier(.2,.8,.3,1.15) both}
+@keyframes surgeEv{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+.anima .lista>.item,.anima .lista-pk>.pk{animation:sobeSuave .35s ease both}
+.anima .lista>.item:nth-child(2),.anima .lista-pk>.pk:nth-child(2){animation-delay:.04s}
+.anima .lista>.item:nth-child(3),.anima .lista-pk>.pk:nth-child(3){animation-delay:.08s}
+.anima .lista>.item:nth-child(4),.anima .lista-pk>.pk:nth-child(4){animation-delay:.12s}
+.anima .lista>.item:nth-child(5),.anima .lista-pk>.pk:nth-child(5){animation-delay:.16s}
+.anima .lista>.item:nth-child(n+6),.anima .lista-pk>.pk:nth-child(n+6){animation-delay:.2s}
+.anima .patas svg.feita,.sheet .patas svg.feita{animation:pisa .35s calc(.25s + var(--i) * .04s) ease both}
+.anima .mb i,.anima .barra i{animation:cresce .7s .2s cubic-bezier(.2,.8,.3,1) both;transform-origin:left}
+@keyframes cresce{from{transform:scaleX(0)}to{transform:none}}
+.anima .tot b{animation:sobeSuave .45s .15s ease both}
+.pins i.novo{animation:pisca .22s ease}
+@keyframes pisca{from{transform:scale(.4)}60%{transform:scale(1.25)}to{transform:none}}
+.btn,.ic,.chip,.seg button,.nav button,.teclado button{transition:transform .12s ease,background .15s,border-color .15s,color .15s}
+.btn:active,.ic:active,.chip:active,.teclado button:active{transform:scale(.95)}
+.agora::before{animation:pulsa 2s ease-in-out infinite}
+@keyframes pulsa{0%,100%{box-shadow:0 0 0 0 rgba(155,127,198,.5)}50%{box-shadow:0 0 0 5px rgba(155,127,198,0)}}
+#dlg.on .veu,#modal.on .veu{animation:boasEntra .2s ease}
+.entrada .logo i{animation:pisca .6s .3s ease both}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.item-c small+small{margin-top:1px}
