@@ -1600,7 +1600,7 @@ VIEWS.comissao = () => {
 };
 
 /* ================= EQUIPE E SERVIÇOS ================= */
-const podeGerir = u => isAdm() || (ME.role === 'ger' && (u.role === 'func' || u.role === 'caixa'));
+const podeGerir = u => isAdm() || (ME.role === 'ger' && u.role !== 'adm');   // ADM mexe em todos, menos no Controle total
 const outroDonoAtivo = u => DB.users.some(x => x.ativo && x.role === 'adm' && x.id !== u.id);
 function validaCodigo(c1, c2, ignorar) {
   if (!/^\d{6}$/.test(c1)) return 'O código precisa ter exatamente 6 números.';
@@ -1636,7 +1636,7 @@ function formUser(id) {
   if (!isGer()) return;
   const u = id ? userById(id) : null;
   if (u && !podeGerir(u)) return toast('Você não pode alterar este usuário.', 'err');
-  const roles = (isAdm() ? ['func', 'caixa', 'ger', 'adm'] : ['func', 'caixa']).map(r => [r, FUNCOES[r]]);
+  const roles = (isAdm() ? ['func', 'caixa', 'ger', 'adm'] : ['func', 'caixa', 'ger']).map(r => [r, FUNCOES[r]]);   // ADM cadastra e dá ADM; Controle total só quem já tem
   const proprio = u && u.id === ME.id;
   modal(u ? 'Editar pessoa' : 'Novo funcionário', `<label>Nome completo<input id="m_nome" value="${esc(u ? u.nome : '')}" autocomplete="off"></label>
     <label>Função<select id="m_role" ${proprio ? 'disabled' : ''}>${opts(roles, u ? u.role : 'func')}</select></label>
