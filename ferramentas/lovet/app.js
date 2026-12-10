@@ -21,7 +21,14 @@ const CORES = ['#3e8e55', '#8f6cc2', '#c97b4a', '#4b80b8', '#c2607f', '#7a8f2e',
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const SESSAO_H = 12, PXM = 1.25;   // horas de login; pixels por minuto na agenda
 
-let MODO = localStorage.getItem(MKEY) === 'demo' ? 'demo' : 'real';
+/* abre na demonstração (dados fictícios) quando o link tem ?demo ou quando
+   ainda ninguém começou o uso real neste navegador */
+let MODO = (() => {
+  if (/[?&]demo\b/.test(location.search)) return 'demo';
+  const m = localStorage.getItem(MKEY);
+  if (m) return m === 'demo' ? 'demo' : 'real';
+  return localStorage.getItem(KEYS.real) ? 'real' : 'demo';
+})();
 let DB = null, ME = null, VIEW = 'agenda', PIN = '', ERROS = 0, TRAVA = 0;
 let FA = null, FP = null, PID = null, BUSCA = '', PF = 'andamento';
 const AG = { modo: 'dia', data: 0, ocultos: [], cancel: false, scroll: null };
@@ -1453,7 +1460,8 @@ setInterval(() => {
 /* início */
 (function boot() {
   load();
-  if (MODO === 'demo' && !DB.users.length) gerarDemo();
+  /* a demonstração se renova depois de 3 dias, para as datas ficarem sempre atuais */
+  if (MODO === 'demo' && (!DB.users.length || Date.now() - (DB.criadoEm || 0) > 3 * 864e5)) gerarDemo();
   try {
     const s = JSON.parse(localStorage.getItem(SKEY) || 'null');
     if (s && s.modo === MODO && s.ate > Date.now()) { const u = user(s.uid); if (u && u.ativo) ME = u; }
