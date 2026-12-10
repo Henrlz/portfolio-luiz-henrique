@@ -469,3 +469,8 @@ html.claro{--bg:#f2f0ea;--p1:#fff;--p2:#f6f4ee;--ln:#d9d5ca;--tx:#1b1b1b;--mu:#6
 .tema-bt:active{background:var(--y);color:#111}
 .claro .tema-bt{border-color:#d9d5ca;color:#5a4a1a}
 @media (max-width:360px){.ses{display:none}}
+
+/* ---------- quem fez o serviço (comanda) ---------- */
+.quemfez{margin:12px 0 0;color:#6b6b6b}
+.quemfez span{text-transform:none;letter-spacing:0;color:#8a7d55}
+.comanda select{background:#fff;border:1px solid #d4ccb2;color:#111}
