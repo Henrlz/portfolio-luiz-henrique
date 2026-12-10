@@ -610,7 +610,7 @@ function render() {
   </div>`;
   $('#view').innerHTML = VIEWS[VIEW]();
   depois();
-  atualizaSessao(); rede();
+  atualizaSessao(); rede(); aplicarTema();
 }
 function rv() {
   if (!ME) return;
@@ -644,6 +644,25 @@ function infoMenu(k) {
   if (k === 'sistema') return [MODO === 'nuvem' ? 'base na nuvem' : 'só neste aparelho', ''];
   return null;
 }
+/* ---------------- tema ----------------
+   Preferência do aparelho (não vai para a base). As telas de entrada ficam
+   sempre escuras, por causa da logo; o claro vale dentro do sistema. */
+const TKEY = 'pb_tema', TEMAS = { escuro: 'Escuro', claro: 'Claro', auto: 'Automático' };
+const temaPref = () => { const t = localStorage.getItem(TKEY); return TEMAS[t] ? t : 'escuro'; };
+const ESCURO_SO = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function temaClaro() { const t = temaPref(); return t === 'claro' || (t === 'auto' && !!ESCURO_SO && !ESCURO_SO.matches); }
+function aplicarTema() {
+  const claro = temaClaro() && !!document.querySelector('#root > .app');
+  document.documentElement.classList.toggle('claro', claro);
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = claro ? '#ffffff' : '#0b0b0b';
+}
+function trocarTema(t) {
+  if (!TEMAS[t]) return;
+  localStorage.setItem(TKEY, t); aplicarTema();
+  document.querySelectorAll('.mn-tema button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+}
+if (ESCURO_SO && ESCURO_SO.addEventListener) ESCURO_SO.addEventListener('change', aplicarTema);
+if ('MutationObserver' in window && document.getElementById('root')) new MutationObserver(aplicarTema).observe(document.getElementById('root'), { childList: true });
 function abrirMenu() {
   MTOK++;
   let grupo = null;
@@ -666,6 +685,7 @@ function abrirMenu() {
       <button class="mn-x" onclick="fecharModal()" aria-label="Fechar o menu">Fechar</button>
     </div>
     <nav class="mn-l">${itens}</nav>
+    <div class="mn-tema"><span>Tema</span><div class="pseg">${Object.keys(TEMAS).map(t => `<button data-t="${t}" class="${temaPref() === t ? 'on' : ''}" onclick="trocarTema('${t}')">${TEMAS[t]}</button>`).join('')}</div></div>
     <div class="mn-f"><button class="mn-sair" onclick="fecharModal();sair()">Sair do sistema</button><span>desde 1999</span></div>
   </div></div>`;
 }
