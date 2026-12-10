@@ -482,3 +482,8 @@ html.claro{--bg:#f2f0ea;--p1:#fff;--p2:#f6f4ee;--ln:#d9d5ca;--tx:#1b1b1b;--mu:#6
 .btn:disabled{opacity:.4;cursor:default;transform:none}
 .stat.click{cursor:pointer}
 .stat.click:active{filter:brightness(.92)}
+
+/* ---------- botões grandes quebram linha no celular pequeno ---------- */
+.btn.big{white-space:normal;text-align:center;line-height:1.2}
+.atender>*{min-width:0}
+.aguard .tbl td.acoes .btn{flex:1}
