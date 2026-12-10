@@ -590,7 +590,8 @@ function tick() { if (ME) { if (!sessaoValida()) return expirar(); atualizaSessa
 /* ---------------- estrutura ---------------- */
 function menu() {
   // funcionário: atendimento e caixa · ADM: vê tudo da operação · controle total: + histórico, log e sistema
-  const m = [{ k: 'inicio', t: 'Início' }, { k: 'atender', t: 'Novo atendimento' }, { k: 'atendimentos', t: 'Atendimentos' }, { k: 'caixa', t: 'Caixa' }, { k: 'comissao', t: 'Minha comissão' }];
+  const m = [{ k: 'inicio', t: 'Início' }, { k: 'atender', t: 'Novo atendimento' }, { k: 'atendimentos', t: 'Atendimentos' }, { k: 'caixa', t: 'Caixa' }];
+  if (isGer()) m.push({ k: 'comissao', t: 'Minha comissão' });   // funcionário não vê comissão, só o valor do serviço
   if (isGer()) m.push({ k: 'estoque', t: 'Estoque' });
   if (isGer()) m.push({ k: 'comissoes', t: 'Comissões e acerto', g: 'ADM' }, { k: 'relatorios', t: 'Relatórios' }, { k: 'cadastros', t: 'Equipe e serviços' });
   if (isAdm()) m.push({ k: 'historico', t: 'Histórico geral', g: 'Controle total' }, { k: 'auditoria', t: 'Log e auditoria' }, { k: 'sistema', t: 'Sistema e backup' });
@@ -778,7 +779,7 @@ VIEWS.inicio = () => {
     <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : 'abra para atender'}</small></div>
     <div class="stat"><span>${isGer() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${isGer() ? 'toda a equipe' : 'atendimentos'}</small></div>
     ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>`
-      : `<div class="stat y click" onclick="ir('comissao')"><span>Sua parte hoje</span><b>${R(sp.com)}</b><small>a receber ${R(pendente(ME.id).valor)} · ver ›</small></div>`}
+      : `<div class="stat y"><span>Seus serviços hoje</span><b>${R(sp.serv)}</b><small>valor da mão de obra</small></div>`}
     ${isGer() ? `<div class="stat ${baixo.length ? 'warn' : ''}"><span>Estoque baixo</span><b>${baixo.length}</b><small>${baixo.length ? 'itens para repor' : 'tudo em ordem'}</small></div>` : ''}
   </div>
   <div class="acts">
@@ -858,7 +859,7 @@ function quemFezHTML() {
   const l = DB.users.filter(u => u.ativo).sort(byNome);
   if (l.length < 2) return '';
   if (!CART.ex || !l.some(u => u.id === CART.ex)) CART.ex = ME.id;
-  return `<label class="quemfez">Quem fez o serviço <span>(recebe a comissão)</span><select onchange="CART.ex=this.value">${l.map(u => `<option value="${u.id}" ${u.id === CART.ex ? 'selected' : ''}>${esc(u.nome)}${u.id === ME.id ? ' (você)' : ''}</option>`).join('')}</select></label>`;
+  return `<label class="quemfez">Quem fez o serviço${isGer() ? ' <span>(recebe a comissão)</span>' : ''}<select onchange="CART.ex=this.value">${l.map(u => `<option value="${u.id}" ${u.id === CART.ex ? 'selected' : ''}>${esc(u.nome)}${u.id === ME.id ? ' (você)' : ''}</option>`).join('')}</select></label>`;
 }
 /* venda de pneu: são dezenas de preços (carro, moto, novo, usado, remold, riscado, cada medida),
    então por enquanto escolhe o tipo e digita o preço na hora; tudo fica registrado no atendimento.
@@ -934,7 +935,7 @@ function finalizarAtend(forcar) {
   if (!forcar) {
     const avisos = [];
     const zero = CART.itens.filter(i => i.tipo === 'S' && !i.preco);
-    if (zero.length) avisos.push(`Serviço sem valor (a comissão fica zero):<br><b>${zero.map(i => esc(i.nome)).join('<br>')}</b><br><span class="mu small">Digite o valor na comanda, se foi cobrado.</span>`);
+    if (zero.length) avisos.push(`Serviço sem valor${isGer() ? ' (a comissão fica zero)' : ''}:<br><b>${zero.map(i => esc(i.nome)).join('<br>')}</b><br><span class="mu small">Digite o valor na comanda, se foi cobrado.</span>`);
     const falta = CART.itens.filter(i => i.tipo === 'P').filter(i => { const p = DB.produtos.find(x => x.id === i.ref); return p && p.qtd < i.qtd; });
     if (falta.length) avisos.push(`Estoque insuficiente para:<br><b>${falta.map(i => esc(i.nome)).join('<br>')}</b><br><span class="mu small">O saldo fica negativo até alguém registrar a entrada.</span>`);
     if (avisos.length) return confirma(avisos.join('<br><br>') + '<br><br>Finalizar mesmo assim?', () => finalizarAtend(true), 'Finalizar assim mesmo');
@@ -943,7 +944,7 @@ function finalizarAtend(forcar) {
   save().then(ok => {
     if (!ok) return;   // não gravou: a comanda continua na tela para tentar de novo
     CART = null; rv();
-    if (aguardar) return modal(`Enviado ao caixa · #${a.num}`, `<p style="font-family:var(--cond);font-size:30px;font-weight:700">${R(a.total)} <span class="mu" style="font-size:17px">${a.forma}</span></p><p class="mu">Aguardando o ADM confirmar o pagamento no caixa. A sua parte entra depois da confirmação.</p>`,
+    if (aguardar) return modal(`Enviado ao caixa · #${a.num}`, `<p style="font-family:var(--cond);font-size:30px;font-weight:700">${R(a.total)} <span class="mu" style="font-size:17px">${a.forma}</span></p><p class="mu">Aguardando o ADM confirmar o pagamento no caixa.</p>`,
       [{ t: 'WhatsApp', cls: 'g', fn: () => { whats(a.id); return false; } }, { t: 'Novo atendimento', cls: 'y' }]);
     modal(`Atendimento #${a.num} registrado`, `<p style="font-family:var(--cond);font-size:30px;font-weight:700">${R(a.total)} <span class="mu" style="font-size:17px">${a.forma}</span></p><p class="mu">Lançado no caixa${a.itens.some(i => i.tipo === 'P') ? ' e baixado do estoque' : ''}.</p>`,
       [{ t: 'WhatsApp', cls: 'g', fn: () => { whats(a.id); return false; } }, { t: 'Imprimir', fn: () => { imprimirAtend(a.id); return false; } }, { t: 'Novo atendimento', cls: 'y' }]);
@@ -954,10 +955,10 @@ function finalizarAtend(forcar) {
 function resumoItens(a) { return a.itens.map(i => (i.qtd > 1 ? i.qtd + '× ' : '') + i.nome).join(', '); }
 function tabelaAtend(l) {
   // o funcionário vê a mão de obra e a parte dele; o ADM vê também o total da venda
-  if (!isGer()) return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th><th class="num">Mão de obra</th><th class="num">Sua parte</th></tr></thead><tbody>${l.map(a => { const p = partes(a), cx = a.status === 'cancelado'; return `<tr class="click ${cx ? 'cx' : ''}" onclick="verAtend('${a.id}')">
+  if (!isGer()) return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th><th class="num">Serviço</th></tr></thead><tbody>${l.map(a => { const p = partes(a), cx = a.status === 'cancelado'; return `<tr class="click ${cx ? 'cx' : ''}" onclick="verAtend('${a.id}')">
     ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}
     ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}
-    ${td('Mão de obra', cx ? '<span class="bd r">cancelado</span>' : (a.status === 'aguardando' ? '<span class="bd y">aguardando</span> ' : '') + R(p.serv), 'num')}${td('Sua parte', cx ? '—' : execId(a) === ME.id ? `<b>${R(p.com)}</b>` : `<span class="mu">é de ${esc(primeiro(execNome(a)))}</span>`, 'num')}</tr>`; }).join('')}</tbody></table>`;
+    ${execId(a) !== ME.id ? td('Quem fez', esc(primeiro(execNome(a)))) : ''}${td('Serviço', cx ? '<span class="bd r">cancelado</span>' : (a.status === 'aguardando' ? '<span class="bd y">aguardando</span> ' : '') + `<b>${R(p.serv)}</b>`, 'num')}</tr>`; }).join('')}</tbody></table>`;
   return `<table class="tbl"><thead><tr><th>Nº / cliente</th><th>Data</th><th>Serviços</th>${isGer() ? '<th>Quem fez</th>' : ''}<th>Pagto</th><th class="num">Mão de obra</th><th class="num">Total</th></tr></thead><tbody>${l.map(a => `<tr class="click ${a.status === 'cancelado' ? 'cx': ''}" onclick="verAtend('${a.id}')">
     ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${a.placa ? ` <span class="placa">${esc(a.placa)}</span>` : ''}`, 't1')}
     ${td('Data', dt(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}${isGer() ? td('Quem fez', esc(primeiro(execNome(a))) + (execId(a) !== a.uid ? ` <span class="mu small">(caixa: ${esc(primeiro(a.un))})</span>` : '')) : ''}
@@ -979,7 +980,7 @@ VIEWS.atendimentos = () => {
   const vl = l.filter(a => a.status === 'ok'), tot = sum(vl, 'total'), sp = somaPartes(isGer() ? vl : doMeu(vl));
   return filtros + `<div class="resumo">${isGer()
     ? `${l.length} atendimento(s) · ${R(tot)} em válidos · mão de obra ${R(sp.serv)} · comissões ${R(somaCom(vl))}`
-    : `${l.length} atendimento(s) · mão de obra ${R(sp.serv)} · <b>sua parte ${R(sp.com)}</b>`}</div>
+    : `${l.length} atendimento(s) · <b>seus serviços ${R(sp.serv)}</b>`}</div>
   ${l.length ? tabelaAtend(l.slice(0, 300)) : vazio('Nenhum atendimento no período.')}`;
 };
 function verAtend(id) {
@@ -988,7 +989,7 @@ function verAtend(id) {
   const corpo = `<div class="kv"><span>Data</span><b>${dt(a.ts)}</b><span>Quem fez</span><b>${esc(execNome(a))}</b>${execId(a) !== a.uid ? `<span>Registrou</span><b>${esc(a.un)}</b>` : ''}
     <span>Cliente</span><b>${esc(a.cliente || 'Cliente balcão')}${a.tel ? ' · ' + esc(a.tel) : ''}</b>
     <span>Veículo</span><b>${esc(a.veiculo || '—')} ${a.placa ? `<span class="placa">${esc(a.placa)}</span>` : ''}</b>
-    <span>Mão de obra</span><b>${R(partes(a).serv)} · comissão ${R(partes(a).com)} (${a.pct ?? pctAtual()}%)</b></div>
+    <span>Mão de obra</span><b>${R(partes(a).serv)}${isGer() ? ` · comissão ${R(partes(a).com)} (${a.pct ?? pctAtual()}%)` : ''}</b></div>
     <table class="tbl"><thead><tr><th>Item</th><th class="num">Qtd</th><th class="num">Unit.</th><th class="num">Total</th></tr></thead><tbody>${a.itens.map(i => `<tr>
       ${td('', esc(i.nome) + (i.tipo === 'P' ? ' <span class="bd">peça</span>' : '') + (i.precoTab !== undefined && i.precoTab !== i.preco ? ` <span class="bd y" title="Tabela: ${R(i.precoTab)}">preço alterado</span>` : ''), 't1')}
       ${td('Qtd', i.qtd, 'num')}${td('Unit.', R(i.preco), 'num')}${td('Total', R(i.qtd * i.preco), 'num')}</tr>`).join('')}</tbody></table>
@@ -1521,7 +1522,7 @@ function pagarComissao(id) {
     } }]);
 }
 function verAcerto(id) {
-  const x = DB.acertos.find(y => y.id === id); if (!x || (!isGer() && x.para !== ME.id)) return;
+  const x = DB.acertos.find(y => y.id === id); if (!x || !isGer()) return;
   const at = x.ids.map(i => DB.atendimentos.find(a => a.id === i)).filter(Boolean);
   const corpo = `<div class="kv"><span>Para</span><b>${esc(x.paraNome)}</b><span>Data</span><b>${dt(x.ts)}</b><span>Pagou</span><b>${esc(x.un)}</b>
       <span>Serviços</span><b>${x.n}${x.de ? ' · desde ' + dts(x.de).slice(0, 10) : ''}</b><span>Mão de obra</span><b>${R(x.mo)}</b>
@@ -1562,6 +1563,7 @@ function imprimirAcerto(id) {
 
 /* --- tela de cada um: fechamento do dia, a receber e já recebido --- */
 VIEWS.comissao = () => {
+  if (!isGer()) return vazio('Disponível só para o ADM.');
   if (!periodoPronto(inicioComissoes([ME.id]))) return carregando();
   const f = F.mc || (F.mc = { dia: isoD(Date.now()) });
   const d0 = fromIso(f.dia), hojeIso = isoD(Date.now());
