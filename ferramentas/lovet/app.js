@@ -21,10 +21,13 @@ const CORES = ['#3e8e55', '#8f6cc2', '#c97b4a', '#4b80b8', '#c2607f', '#7a8f2e',
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const SESSAO_H = 12, PXM = 1.25;   // horas de login; pixels por minuto na agenda
 
-/* abre na demonstração (dados fictícios) quando o link tem ?demo ou quando
+/* SO_DEMO: por enquanto só a demonstração fica ativa (sem uso real nem
+   primeiro acesso). Para liberar o uso real, troque para false. */
+const SO_DEMO = true;
+/* sem SO_DEMO: abre na demonstração quando o link tem ?demo ou quando
    ainda ninguém começou o uso real neste navegador */
 let MODO = (() => {
-  if (/[?&]demo\b/.test(location.search)) return 'demo';
+  if (SO_DEMO || /[?&]demo\b/.test(location.search)) return 'demo';
   const m = localStorage.getItem(MKEY);
   if (m) return m === 'demo' ? 'demo' : 'real';
   return localStorage.getItem(KEYS.real) ? 'real' : 'demo';
@@ -259,7 +262,7 @@ function shell(v, corpo, anima) {
   const nav = [['agenda', 'Agenda', IC.agenda], ['pacientes', 'Pacientes', IC.pata], ['pacotes', 'Pacotes', IC.pacote],
     podeCaixa() && ['caixa', 'Caixa', IC.caixa], ['ajustes', 'Ajustes', IC.ajustes]].filter(Boolean);
   const at = v === 'paciente' ? 'pacientes' : v;
-  return `${MODO === 'demo' ? `<div class="demo-faixa">Demonstração com dados fictícios <button data-act="sairDemo">sair</button></div>` : ''}
+  return `${MODO === 'demo' ? `<div class="demo-faixa">Demonstração com dados fictícios${SO_DEMO ? '' : ' <button data-act="sairDemo">sair</button>'}</div>` : ''}
   <div class="app">
     <header class="topo">${logo()}
       <button class="eu" data-act="menuEu"><i style="background:${ME.cor}"></i><span><b>${esc(curto(ME.nome))}</b><small>${FUNCOES[ME.role]}</small></span></button>
@@ -305,7 +308,7 @@ function telaLogin() {
         <div><span>Dra. Helena</span><code>222222</code></div>
         <div><span>Dra. Marina</span><code>333333</code></div>
         <div><span>Dra. Bruna</span><code>444444</code></div></div>
-      <button class="lnk" data-act="sairDemo">Sair da demonstração</button>`
+      ${SO_DEMO ? '' : '<button class="lnk" data-act="sairDemo">Sair da demonstração</button>'}`
     : `<button class="lnk" data-act="verDemo">Ver a demonstração</button>`}
   </div></div>`;
 }
@@ -366,7 +369,7 @@ function setModo(m) {
   fechar(); render();
 }
 ACT.verDemo = () => setModo('demo');
-ACT.sairDemo = () => setModo('real');
+ACT.sairDemo = () => { if (!SO_DEMO) setModo('real'); };
 FORM.primeiroAcesso = f => {
   const nome = f.nome.value.trim(), c = f.cod.value.trim();
   if (!/^\d{6}$/.test(c)) return toast('O código precisa ter 6 números.');
