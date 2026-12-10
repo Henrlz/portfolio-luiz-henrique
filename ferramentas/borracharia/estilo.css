@@ -474,3 +474,11 @@ html.claro{--bg:#f2f0ea;--p1:#fff;--p2:#f6f4ee;--ln:#d9d5ca;--tx:#1b1b1b;--mu:#6
 .quemfez{margin:12px 0 0;color:#6b6b6b}
 .quemfez span{text-transform:none;letter-spacing:0;color:#8a7d55}
 .comanda select{background:#fff;border:1px solid #d4ccb2;color:#111}
+
+/* ---------- comissões ---------- */
+.dianav{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.dianav label{flex:1;margin:0}
+.dianav .btn{width:48px;padding:0;font-size:22px;flex:none}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+.stat.click{cursor:pointer}
+.stat.click:active{filter:brightness(.92)}

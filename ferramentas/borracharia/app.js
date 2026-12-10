@@ -120,12 +120,14 @@ function partes(a) {
 const execId = a => a.ex || a.uid, execNome = a => a.exn || a.un;
 const envolvido = a => a.uid === ME.id || execId(a) === ME.id;
 const doMeu = l => l.filter(a => execId(a) === ME.id);
+/* comissão que de fato será paga: tira quem está marcado como "não recebe comissão" */
+const somaCom = l => r2(l.reduce((t, a) => t + ((userById(execId(a)) || {}).semCom ? 0 : partes(a).com), 0));
 const somaPartes = l => l.reduce((t, a) => { const p = partes(a); t.serv += p.serv; t.prod += p.prod; t.com += p.com; return t; }, { serv: 0, prod: 0, com: 0 });
 function novoDB() {
   return {
     versao: 2, criadoEm: Date.now(), demo: false,
     config: configPadrao(), meta: { lastHash: 'inicio', logN: 0, ultimaLimpeza: 0 },
-    users: [], catalogo: catalogoPadrao(), produtos: [], movEstoque: [], caixas: [], movCaixa: [], atendimentos: [], log: [], seq: { atend: 1 }
+    users: [], catalogo: catalogoPadrao(), produtos: [], movEstoque: [], caixas: [], movCaixa: [], atendimentos: [], acertos: [], log: [], seq: { atend: 1 }
   };
 }
 function normaliza() {
@@ -184,7 +186,7 @@ function limpeza() {
   if (MODO === 'nuvem') return;
   const lim = Date.now() - DB.config.retencaoDias * 864e5, c = {};
   const f = k => { const n = DB[k].length; DB[k] = DB[k].filter(x => (x.ts || 0) >= lim); c[k] = n - DB[k].length; };
-  ['log', 'movCaixa', 'movEstoque', 'atendimentos'].forEach(f);
+  ['log', 'movCaixa', 'movEstoque', 'atendimentos', 'acertos'].forEach(f);
   const n = DB.caixas.length; DB.caixas = DB.caixas.filter(x => x.status === 'aberto' || (x.fechadoEm || x.ts) >= lim); c.caixas = n - DB.caixas.length;
   const tot = Object.values(c).reduce((a, b) => a + b, 0);
   if (tot) { log('sistema', 'Limpeza automática', `${tot} registro(s) com mais de ${DB.config.retencaoDias} dias removidos`, c, 'Sistema'); save(); }
@@ -201,7 +203,7 @@ const CFG = window.FIREBASE_CONFIG || null;
 const NUVEM_OK = !!(CFG && CFG.projectId);
 const LOJA = window.LOJA_ID || 'paulinho';
 let MODO = NUVEM_OK && localStorage.getItem(MKEY) !== 'local' ? 'nuvem' : 'local';
-const COLS = ['users', 'catalogo', 'produtos', 'caixas', 'movEstoque', 'movCaixa', 'atendimentos', 'log'];
+const COLS = ['users', 'catalogo', 'produtos', 'caixas', 'movEstoque', 'movCaixa', 'atendimentos', 'acertos', 'log'];
 const JANELA = ['movEstoque', 'movCaixa', 'atendimentos', 'log'];   // essas só carregam o último mês; o resto é buscado sob demanda
 const SNAP = {};
 let SNAP_META = null, SNAP_CONFIG = null, BASE_V = 0, EMCOMMIT = false, DE_NOVO = false, COMMIT_ATUAL = null;
@@ -588,9 +590,9 @@ function tick() { if (ME) { if (!sessaoValida()) return expirar(); atualizaSessa
 /* ---------------- estrutura ---------------- */
 function menu() {
   // funcionário: atendimento e caixa · ADM: vê tudo da operação · controle total: + histórico, log e sistema
-  const m = [{ k: 'inicio', t: 'Início' }, { k: 'atender', t: 'Novo atendimento' }, { k: 'atendimentos', t: 'Atendimentos' }, { k: 'caixa', t: 'Caixa' }];
+  const m = [{ k: 'inicio', t: 'Início' }, { k: 'atender', t: 'Novo atendimento' }, { k: 'atendimentos', t: 'Atendimentos' }, { k: 'caixa', t: 'Caixa' }, { k: 'comissao', t: 'Minha comissão' }];
   if (isGer()) m.push({ k: 'estoque', t: 'Estoque' });
-  if (isGer()) m.push({ k: 'relatorios', t: 'Relatórios', g: 'ADM' }, { k: 'cadastros', t: 'Equipe e serviços' });
+  if (isGer()) m.push({ k: 'comissoes', t: 'Comissões e acerto', g: 'ADM' }, { k: 'relatorios', t: 'Relatórios' }, { k: 'cadastros', t: 'Equipe e serviços' });
   if (isAdm()) m.push({ k: 'historico', t: 'Histórico geral', g: 'Controle total' }, { k: 'auditoria', t: 'Log e auditoria' }, { k: 'sistema', t: 'Sistema e backup' });
   return m;
 }
@@ -645,6 +647,8 @@ function infoMenu(k) {
   if (k === 'caixa') { const c = caixaAberto(); return c ? [`aberto · ${hr(c.ts)}`, 'g'] : ['fechado', 'r']; }
   if (k === 'estoque') { const n = DB.produtos.filter(p => p.ativo && baixoEst(p)).length; return n ? [`${n} p/ repor`, 'r'] : ['em dia', 'g']; }
   if (k === 'relatorios') return [R(sum(DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok'), 'total')) + ' hoje', ''];
+  if (k === 'comissao') { const s = somaPartes(DB.atendimentos.filter(a => a.ts >= hoje && a.status === 'ok' && execId(a) === ME.id)); return [R(s.com) + ' hoje', s.com ? 'y' : '']; }
+  if (k === 'comissoes') { const t = r2(pessoasCom().reduce((s, u) => s + Math.max(0, pendente(u.id).valor), 0)); return [t ? R(t) + ' a pagar' : 'tudo pago', t ? 'y' : 'g']; }
   if (k === 'cadastros') return [`${DB.users.filter(u => u.ativo).length} ativas`, ''];
   if (k === 'auditoria') return [`${DB.log.filter(l => l.ts >= hoje).length} registros hoje`, ''];
   if (k === 'sistema') return [MODO === 'nuvem' ? 'base na nuvem' : 'só neste aparelho', ''];
@@ -771,7 +775,7 @@ VIEWS.inicio = () => {
     <div class="stat ${c ? '' : 'off'}"><span>Caixa</span><b>${c ? 'Aberto' : 'Fechado'}</b><small>${c ? `${esc(primeiro(c.un))} · ${hr(c.ts)}` : 'abra para atender'}</small></div>
     <div class="stat"><span>${isGer() ? 'Atendimentos hoje' : 'Seus hoje'}</span><b>${ok.length}</b><small>${isGer() ? 'toda a equipe' : 'atendimentos'}</small></div>
     ${isGer() ? `<div class="stat"><span>Faturado hoje</span><b>${R(fat)}</b><small>ticket ${R(ok.length ? fat / ok.length : 0)}</small></div>`
-      : `<div class="stat y"><span>Sua parte hoje</span><b>${R(sp.com)}</b><small>${pctAtual()}% de ${R(sp.serv)} em mão de obra</small></div>`}
+      : `<div class="stat y click" onclick="ir('comissao')"><span>Sua parte hoje</span><b>${R(sp.com)}</b><small>a receber ${R(pendente(ME.id).valor)} · ver ›</small></div>`}
     ${isGer() ? `<div class="stat ${baixo.length ? 'warn' : ''}"><span>Estoque baixo</span><b>${baixo.length}</b><small>${baixo.length ? 'itens para repor' : 'tudo em ordem'}</small></div>` : ''}
   </div>
   <div class="acts">
@@ -967,7 +971,7 @@ VIEWS.atendimentos = () => {
   l = l.slice().reverse();
   const vl = l.filter(a => a.status === 'ok'), tot = sum(vl, 'total'), sp = somaPartes(isGer() ? vl : doMeu(vl));
   return filtros + `<div class="resumo">${isGer()
-    ? `${l.length} atendimento(s) · ${R(tot)} em válidos · mão de obra ${R(sp.serv)} · comissões ${R(sp.com)}`
+    ? `${l.length} atendimento(s) · ${R(tot)} em válidos · mão de obra ${R(sp.serv)} · comissões ${R(somaCom(vl))}`
     : `${l.length} atendimento(s) · mão de obra ${R(sp.serv)} · <b>sua parte ${R(sp.com)}</b>`}</div>
   ${l.length ? tabelaAtend(l.slice(0, 300)) : vazio('Nenhum atendimento no período.')}`;
 };
@@ -993,7 +997,7 @@ function cancelarAtend(id) {
   const a = DB.atendimentos.find(x => x.id === id); if (!a || a.status !== 'ok') return;
   const c = caixaAberto();
   if (a.total > 0 && !c) { toast('Abra o caixa para registrar a devolução do valor.', 'err'); return; }
-  modal(`Cancelar #${a.num}`, `<p>As peças voltam para o estoque${a.total > 0 ? ` e entra uma saída de <b>${R(a.total)}</b> (${a.forma}) no caixa aberto, como estorno` : ''}.</p><label>Motivo<textarea id="m_mot"></textarea></label>`,
+  modal(`Cancelar #${a.num}`, `<p>As peças voltam para o estoque${a.total > 0 ? ` e entra uma saída de <b>${R(a.total)}</b> (${a.forma}) no caixa aberto, como estorno` : ''}.</p>${a.acerto ? `<div class="aviso">A comissão deste atendimento (${R(partes(a).com)}) já foi paga a ${esc(primeiro(execNome(a)))}. Ela será descontada no próximo acerto.</div>` : ''}<label>Motivo<textarea id="m_mot"></textarea></label>`,
     [{ t: 'Voltar' }, {
       t: 'Cancelar atendimento', cls: 'r', fn: () => {
         const mot = val('m_mot'); if (mot.length < 3) { toast('Informe o motivo.', 'err'); return false; }
@@ -1333,11 +1337,11 @@ VIEWS.relatorios = () => {
     const t = i.tipo === 'S' ? serv : prod; t[i.nome] = t[i.nome] || { q: 0, v: 0 }; t[i.nome].q += i.qtd; t[i.nome].v += i.qtd * i.preco;
     if (i.tipo === 'P') { vendaP += i.qtd * i.preco; custoP += i.qtd * (i.custo || 0); }
   }));
-  const func = {}; ok.forEach(a => { const p = partes(a), k = execId(a); func[k] = func[k] || { nome: (userById(k) || {}).nome || execNome(a), n: 0, v: 0, s: 0, c: 0 }; func[k].n++; func[k].v += a.total; func[k].s += p.serv; func[k].c += p.com; });
+  const func = {}; ok.forEach(a => { const p = partes(a), k = execId(a); func[k] = func[k] || { id: k, nome: (userById(k) || {}).nome || execNome(a), n: 0, v: 0, s: 0, c: 0 }; func[k].n++; func[k].v += a.total; func[k].s += p.serv; func[k].c += p.com; });
   const spT = somaPartes(ok);
   const comissoes = Object.entries(func).sort((a, b) => b[1].c - a[1].c);
   const tabCom = comissoes.length ? `<table class="tbl"><thead><tr><th>Quem fez</th><th class="num">Atend.</th><th class="num">Vendeu</th><th class="num">Mão de obra</th><th class="num">Comissão</th></tr></thead><tbody>${comissoes.map(([, x]) => `<tr>
-    ${td("", esc(x.nome), "t1")}${td("Atendimentos", x.n, "num")}${td('Vendeu (total)', R(x.v), 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum atendimento no período.');
+    ${td("", esc(x.nome), "t1")}${td("Atendimentos", x.n, "num")}${td('Vendeu (total)', R(x.v), 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', (userById(x.id) || {}).semCom ? '<span class="mu">não recebe</span>' : `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum atendimento no período.');
   const sai = {}; DB.movCaixa.filter(m => m.tipo === 'S' && !m.cancelado && m.ts >= ini && m.ts <= fim).forEach(m => sai[m.cat] = (sai[m.cat] || 0) + m.valor);
   const tab = (o, rot) => { const e = Object.entries(o).sort((a, b) => b[1].v - a[1].v); return e.length ? `<table class="tbl"><thead><tr><th>${rot}</th><th class="num">Qtd</th><th class="num">Valor</th></tr></thead><tbody>${e.map(([k, x]) => `<tr>${td('', esc(k), 't1')}${td('Qtd', x.q ?? x.n, 'num')}${td('Valor', R(x.v), 'num')}</tr>`).join('')}</tbody></table>` : vazio('Sem dados no período.'); };
   let colunas = '';
@@ -1355,7 +1359,7 @@ VIEWS.relatorios = () => {
   <div class="stats">
     <div class="stat y"><span>Faturamento</span><b>${R(fat)}</b><small>${ok.length} atendimento(s)</small></div>
     <div class="stat"><span>Mão de obra</span><b>${R(spT.serv)}</b><small>peças e pneus ${R(spT.prod)}</small></div>
-    <div class="stat"><span>Comissões</span><b>${R(spT.com)}</b><small>a pagar no período</small></div>
+    <div class="stat"><span>Comissões</span><b>${R(somaCom(ok))}</b><small>geradas no período</small></div>
     <div class="stat"><span>Ticket médio</span><b>${R(ok.length ? fat / ok.length : 0)}</b></div>
     <div class="stat"><span>Descontos dados</span><b>${R(sum(ok, 'desconto'))}</b></div>
     <div class="stat"><span>Margem em peças</span><b>${R(vendaP - custoP)}</b><small>venda ${R(vendaP)}</small></div>
@@ -1377,6 +1381,167 @@ function exportAtend() {
     .concat(l.map(a => [a.num, dts(a.ts), a.un, execNome(a), a.cliente, a.tel, a.veiculo, a.placa, resumoItens(a), fmtN(a.subtotal), fmtN(a.desconto), fmtN(a.total), fmtN(partes(a).serv), fmtN(a.status === 'ok' ? partes(a).com : 0), a.forma, a.status])));
   log('sistema', 'Relatório exportado', `${l.length} atendimentos (${isoD(ini)} a ${isoD(fim)})`); save();
 }
+
+/* ================= COMISSÕES: acerto e fechamento do dia =================
+   O atendimento pago num acerto fica marcado (a.acerto). Se for cancelado depois
+   de pago, a comissão dele é descontada no próximo acerto (a.estAcerto). */
+const recebeCom = u => !u.semCom;   // o dono, por exemplo, pode não receber comissão
+const pessoasCom = () => DB.users.filter(u => recebeCom(u) && (u.ativo || DB.atendimentos.some(a => execId(a) === u.id && a.status === 'ok' && !a.acerto))).sort(byNome);
+function pendente(id) {
+  const l = DB.atendimentos.filter(a => execId(a) === id);
+  const pos = l.filter(a => a.status === 'ok' && !a.acerto), neg = l.filter(a => a.status !== 'ok' && a.acerto && !a.estAcerto);
+  const vp = r2(somaPartes(pos).com), vn = r2(somaPartes(neg).com);
+  return { pos, neg, mo: r2(somaPartes(pos).serv), vp, vn, valor: r2(vp - vn), desde: pos.length ? Math.min(...pos.map(a => a.ts)) : null };
+}
+const acertosDe = id => DB.acertos.filter(x => x.para === id).sort((a, b) => b.ts - a.ts);
+/* na nuvem só o último mês vem carregado: busca desde o último acerto de cada um (até 1 ano) */
+function inicioComissoes(ids) {
+  const ult = ids.map(id => { const x = acertosDe(id).find(y => !y.desfeito); return x ? x.ts : 0; });
+  return Math.max(dia0(Date.now() - 365 * 864e5), Math.min(...ult, Date.now()) || dia0(Date.now() - 365 * 864e5));
+}
+function gravarAcerto(u, para, cx, forma, obs) {
+  const p = pendente(para.id); if (p.valor <= 0) return null;
+  const ac = { id: uid(), ts: agora(), uid: u.id, un: u.nome, para: para.id, paraNome: para.nome, n: p.pos.length, ids: p.pos.map(a => a.id), est: p.neg.map(a => a.id),
+    de: p.desde, mo: p.mo, bruto: p.vp, estorno: p.vn, valor: p.valor, forma, obs: obs || '', mov: null };
+  p.pos.forEach(a => a.acerto = ac.id); p.neg.forEach(a => a.estAcerto = ac.id);
+  if (cx) { const m = gravarMovCx(u, cx, 'S', 'Comissão', forma, `Comissão de ${para.nome}`, ac.valor); m.ref = ac.id; ac.mov = m.id; }
+  DB.acertos.push(ac);
+  log('caixa', 'Comissão paga', `${para.nome} · ${R(ac.valor)} (${forma}) · ${ac.n} serviço(s)${ac.estorno ? ' · descontado ' + R(ac.estorno) : ''}${cx ? ' · saiu do caixa' : ''}`, { acerto: ac }, u);
+  return ac;
+}
+
+/* --- tela da gerência --- */
+VIEWS.comissoes = () => {
+  if (!isGer()) return vazio('Só a gerência faz o acerto.');
+  const pes = pessoasCom();
+  if (!periodoPronto(inicioComissoes(pes.map(u => u.id)))) return carregando();
+  const f = F.co || (F.co = { dia: isoD(Date.now()) });
+  const lin = pes.map(u => ({ u, p: pendente(u.id) })).filter(x => x.u.ativo || x.p.valor);
+  const totPend = r2(lin.reduce((t, x) => t + Math.max(0, x.p.valor), 0));
+  const mes0 = new Date(); mes0.setDate(1); mes0.setHours(0, 0, 0, 0);
+  const pagoMes = r2(DB.acertos.filter(x => !x.desfeito && x.ts >= mes0.getTime()).reduce((t, x) => t + x.valor, 0));
+  const tabPend = `<table class="tbl"><thead><tr><th>Pessoa</th><th class="num">Serviços</th><th>Desde</th><th class="num">Mão de obra</th><th class="num">A pagar</th><th></th></tr></thead><tbody>${lin.map(({ u, p }) => `<tr>
+    ${td('', '<span class="pess">' + avatar(u, 34) + '<span>' + esc(u.nome) + '</span></span>', 't1')}${td('Serviços', p.pos.length, 'num')}${td('Desde', p.desde ? dts(p.desde).slice(0, 5) : '—')}
+    ${td('Mão de obra', R(p.mo), 'num')}${td('A pagar', `<b>${R(p.valor)}</b>${p.vn ? ` <span class="mu small">(−${R(p.vn)} de cancelado)</span>` : ''}`, 'num')}
+    ${td('', `<button class="btn sm" onclick="verPendente('${u.id}')">Ver</button><button class="btn sm y" ${p.valor > 0 ? '' : 'disabled'} onclick="pagarComissao('${u.id}')">Pagar</button>`, 'acoes')}</tr>`).join('')}</tbody></table>`;
+  const ac = DB.acertos.slice().sort((a, b) => b.ts - a.ts).slice(0, 60);
+  const tabAc = ac.length ? `<table class="tbl"><thead><tr><th>Pessoa</th><th>Data</th><th class="num">Serviços</th><th>Forma</th><th>Pagou</th><th class="num">Valor</th></tr></thead><tbody>${ac.map(x => `<tr class="click ${x.desfeito ? 'cx' : ''}" onclick="verAcerto('${x.id}')">
+    ${td('', esc(x.paraNome), 't1')}${td('Data', dt(x.ts))}${td('Serviços', x.n, 'num')}${td('Forma', x.forma + (x.mov ? ' · caixa' : ''))}${td('Pagou', esc(primeiro(x.un)))}${td('Valor', (x.desfeito ? '<span class="bd r">desfeito</span> ' : '') + `<b>${R(x.valor)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum acerto feito ainda.');
+  return `<div class="stats">
+    <div class="stat y"><span>A pagar agora</span><b>${R(totPend)}</b><small>${lin.filter(x => x.p.valor > 0).length} pessoa(s)</small></div>
+    <div class="stat"><span>Pago este mês</span><b>${R(pagoMes)}</b><small>${DB.acertos.filter(x => !x.desfeito && x.ts >= mes0.getTime()).length} acerto(s)</small></div></div>
+  <div class="card destaque"><h3>A pagar por pessoa</h3><p class="mu small" style="margin-bottom:8px">Tudo o que cada um fez desde o último acerto. Ao pagar, os serviços ficam marcados como pagos e não entram de novo.</p>${lin.length ? tabPend : vazio('Ninguém com comissão.')}</div>
+  <div class="card"><h3>Fechamento do dia</h3><div class="filtros"><label>Dia<input type="date" value="${f.dia}" max="${isoD(Date.now())}" onchange="F.co.dia=this.value||F.co.dia;rv()"></label></div>${fechamentoDia(fromIso(f.dia), null)}</div>
+  <div class="card"><h3>Acertos feitos</h3>${tabAc}</div>`;
+};
+/* fechamento de um dia: de uma pessoa (id) ou da equipe toda (null) */
+function fechamentoDia(d0, id) {
+  const d1 = d0 + 864e5 - 1;
+  if (!periodoPronto(d0)) return carregando();
+  const ok = DB.atendimentos.filter(a => a.ts >= d0 && a.ts <= d1 && a.status === 'ok' && (!id || execId(a) === id));
+  if (!ok.length) return vazio(id ? 'Nenhum serviço seu neste dia.' : 'Nenhum serviço neste dia.');
+  if (id) return `<table class="tbl"><thead><tr><th>Atendimento</th><th>Hora</th><th>Serviços</th><th class="num">Mão de obra</th><th class="num">Sua parte</th></tr></thead><tbody>${ok.slice().reverse().map(a => { const p = partes(a); return `<tr class="click" onclick="verAtend('${a.id}')">
+    ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}`, 't1')}${td('Hora', hr(a.ts))}${td('Itens', `<span class="mu">${esc(resumoItens(a))}</span>`)}${td('Mão de obra', R(p.serv), 'num')}${td('Sua parte', `<b>${R(p.com)}</b>`, 'num')}</tr>`; }).join('')}</tbody></table>`;
+  const g = {}; ok.forEach(a => { const k = execId(a), p = partes(a); g[k] = g[k] || { id: k, nome: (userById(k) || {}).nome || execNome(a), n: 0, s: 0, c: 0 }; g[k].n++; g[k].s += p.serv; g[k].c += p.com; });
+  const l = Object.values(g).sort((a, b) => b.c - a.c), t = somaPartes(ok);
+  return `<table class="tbl"><thead><tr><th>Pessoa</th><th class="num">Serviços</th><th class="num">Mão de obra</th><th class="num">Comissão</th></tr></thead><tbody>${l.map(x => `<tr>
+    ${td('', esc(x.nome), 't1')}${td('Serviços', x.n, 'num')}${td('Mão de obra', R(x.s), 'num')}${td('Comissão', (userById(x.id) || {}).semCom ? '<span class="mu">não recebe</span>' : `<b>${R(x.c)}</b>`, 'num')}</tr>`).join('')}</tbody></table>
+    <p class="resumo" style="margin-top:10px">Equipe: ${ok.length} atendimento(s) · mão de obra ${R(t.serv)} · comissões ${R(somaCom(ok))}</p>`;
+}
+function listaPend(p) {
+  const l = p.pos.map(a => [a, 1]).concat(p.neg.map(a => [a, -1])).sort((x, y) => x[0].ts - y[0].ts);
+  return `<table class="tbl"><thead><tr><th>Atendimento</th><th>Data</th><th class="num">Mão de obra</th><th class="num">Comissão</th></tr></thead><tbody>${l.map(([a, s]) => { const q = partes(a); return `<tr class="${s < 0 ? 'cx' : ''}">
+    ${td('', `#${a.num} ${esc(a.cliente || 'Cliente balcão')}${s < 0 ? ' <span class="bd r">cancelado depois de pago</span>' : ''}`, 't1')}${td('Data', dt(a.ts))}${td('Mão de obra', R(q.serv), 'num')}${td('Comissão', `<b>${s < 0 ? '−' : ''}${R(q.com)}</b>`, 'num')}</tr>`; }).join('')}</tbody></table>`;
+}
+function verPendente(id) {
+  const u = userById(id); if (!u || !isGer()) return;
+  const p = pendente(id);
+  modal('A pagar · ' + esc(primeiro(u.nome)), p.pos.length || p.neg.length ? listaPend(p) + `<div class="kv"><span>Total</span><b class="big">${R(p.valor)}</b></div>` : vazio('Nada pendente.'),
+    [{ t: 'Fechar' }].concat(p.valor > 0 ? [{ t: 'Pagar', cls: 'y', fn: () => { pagarComissao(id); return false; } }] : []));
+}
+function pagarComissao(id) {
+  const u = userById(id); if (!u || !isGer()) return;
+  const p = pendente(id); if (p.valor <= 0) return toast('Nada a pagar para ' + primeiro(u.nome) + '.', 'err');
+  const c = caixaAberto();
+  modal('Pagar comissão · ' + esc(primeiro(u.nome)), `<div class="kv"><span>Serviços</span><b>${p.pos.length} · desde ${dts(p.desde).slice(0, 10)}</b><span>Mão de obra</span><b>${R(p.mo)}</b>
+      <span>Comissão</span><b>${R(p.vp)}</b>${p.vn ? `<span>Desconto</span><b class="neg">− ${R(p.vn)} <span class="mu small">(cancelado depois de pago)</span></b>` : ''}<span>A pagar</span><b class="big">${R(p.valor)}</b></div>
+    <div class="row"><label>Forma<select id="m_forma">${opts(['Dinheiro', 'PIX'])}</select></label></div>
+    <label class="chk"><input type="checkbox" id="m_cx" ${c ? 'checked' : 'disabled'}> ${c ? 'Tirar do caixa aberto (lança a saída)' : 'Caixa fechado: o pagamento não sai do caixa'}</label>
+    <label>Observação<input id="m_obs" placeholder="Ex.: acerto da semana"></label>`,
+    [{ t: 'Cancelar' }, { t: 'Pagar ' + R(p.valor), cls: 'y', fn: () => {
+      const usaCx = $('#m_cx') && $('#m_cx').checked, cx = caixaAberto();
+      if (usaCx && !cx) { toast('O caixa foi fechado em outro celular.', 'err'); return false; }
+      if (usaCx && val('m_forma') === 'Dinheiro') {
+        const tem = resumoCaixa(cx).esperado;
+        if (p.valor > tem) { toast(`O caixa tem só ${R(Math.max(0, tem))} em dinheiro. Pague por PIX ou desmarque "Tirar do caixa".`, 'err'); return false; }
+      }
+      if (pendente(id).valor !== p.valor) { toast('Os valores mudaram enquanto a tela estava aberta. Confira de novo.', 'err'); rv(); return; }
+      const ac = gravarAcerto(ME, u, usaCx ? cx : null, val('m_forma'), val('m_obs'));
+      if (!ac) return;
+      save().then(ok => { if (!ok) return; rv(); modal('Comissão paga', `<p style="font-family:var(--cond);font-size:30px;font-weight:700">${R(ac.valor)}</p><p class="mu">${esc(u.nome)} · ${ac.n} serviço(s) · ${ac.forma}${ac.mov ? ' · saiu do caixa' : ''}</p>`,
+        [{ t: 'Imprimir recibo', fn: () => { imprimirAcerto(ac.id); return false; } }, { t: 'OK', cls: 'y' }]); });
+    } }]);
+}
+function verAcerto(id) {
+  const x = DB.acertos.find(y => y.id === id); if (!x || (!isGer() && x.para !== ME.id)) return;
+  const at = x.ids.map(i => DB.atendimentos.find(a => a.id === i)).filter(Boolean);
+  const corpo = `<div class="kv"><span>Para</span><b>${esc(x.paraNome)}</b><span>Data</span><b>${dt(x.ts)}</b><span>Pagou</span><b>${esc(x.un)}</b>
+      <span>Serviços</span><b>${x.n}${x.de ? ' · desde ' + dts(x.de).slice(0, 10) : ''}</b><span>Mão de obra</span><b>${R(x.mo)}</b>
+      ${x.estorno ? `<span>Desconto</span><b class="neg">− ${R(x.estorno)}</b>` : ''}<span>Valor</span><b class="big">${R(x.valor)}</b><span>Forma</span><b>${x.forma}${x.mov ? ' · saiu do caixa' : ''}</b>
+      ${x.obs ? `<span>Obs.</span><b>${esc(x.obs)}</b>` : ''}</div>
+    ${x.desfeito ? `<div class="aviso r">Desfeito por ${esc(x.desfeito.un)} em ${dt(x.desfeito.ts)}: ${esc(x.desfeito.motivo)}</div>` : ''}
+    ${at.length ? `<h3 style="margin-top:6px">Serviços pagos</h3>${listaPend({ pos: at, neg: [] })}` : x.n ? '<p class="mu small">Os atendimentos desse acerto não estão carregados (período antigo).</p>' : ''}`;
+  const bt = [{ t: 'Imprimir recibo', fn: () => { imprimirAcerto(x.id); return false; } }, { t: 'Fechar' }];
+  if (isGer() && !x.desfeito) bt.unshift({ t: 'Desfazer', cls: 'r', fn: () => { desfazerAcerto(x.id); return false; } });
+  modal('Acerto de comissão', corpo, bt);
+}
+function desfazerAcerto(id) {
+  const x = DB.acertos.find(y => y.id === id); if (!x || x.desfeito || !isGer()) return;
+  const m = x.mov && DB.movCaixa.find(y => y.id === x.mov), c = m && DB.caixas.find(y => y.id === m.caixaId);
+  if (m && (!c || c.status !== 'aberto')) return toast('O caixa desse pagamento já foi fechado. Para corrigir, lance uma entrada no caixa e faça um novo acerto.', 'err');
+  modal('Desfazer acerto', `<p>Os ${x.n} serviço(s) voltam para "a pagar" de <b>${esc(x.paraNome)}</b>${m ? ` e a saída de <b>${R(x.valor)}</b> do caixa é cancelada` : ''}.</p><label>Motivo<input id="m_mot" placeholder="Ex.: valor pago errado"></label>`,
+    [{ t: 'Voltar' }, { t: 'Desfazer acerto', cls: 'r', fn: () => {
+      const mot = val('m_mot'); if (mot.length < 3) { toast('Informe o motivo.', 'err'); return false; }
+      const ts = agora();
+      DB.atendimentos.forEach(a => { if (a.acerto === x.id) delete a.acerto; if (a.estAcerto === x.id) delete a.estAcerto; });
+      if (m) m.cancelado = { ts, uid: ME.id, un: ME.nome, motivo: 'Acerto desfeito: ' + mot };
+      x.desfeito = { ts, uid: ME.id, un: ME.nome, motivo: mot };
+      log('caixa', 'Acerto desfeito', `${x.paraNome} · ${R(x.valor)} · ${mot}`, { acerto: x.id }); save(); rv();
+    } }]);
+}
+function imprimirAcerto(id) {
+  const x = DB.acertos.find(y => y.id === id); if (!x) return;
+  const cfg = DB.config, at = x.ids.map(i => DB.atendimentos.find(a => a.id === i)).filter(Boolean);
+  $('#print').innerHTML = `<div class="rc"><div class="rc-h"><b>${esc(cfg.loja).toUpperCase()}</b><div>RECIBO DE COMISSÃO</div></div><div class="rc-l"></div>
+    <div>${esc(x.paraNome)}</div><div>${dt(x.ts)}</div>${x.de ? `<div>Serviços desde ${dts(x.de).slice(0, 10)}</div>` : ''}<div class="rc-l"></div>
+    ${at.length ? `<table>${at.map(a => `<tr><td>#${a.num} ${dts(a.ts).slice(0, 5)}</td><td>${fmtN(partes(a).com)}</td></tr>`).join('')}</table><div class="rc-l"></div>` : ''}
+    <div class="rc-r"><span>Mão de obra</span><span>${fmtN(x.mo)}</span></div>${x.estorno ? `<div class="rc-r"><span>Desconto</span><span>-${fmtN(x.estorno)}</span></div>` : ''}
+    <div class="rc-r big"><span>RECEBIDO</span><span>${R(x.valor)}</span></div><div>Forma: ${x.forma} · Pago por ${esc(primeiro(x.un))}</div>
+    ${x.desfeito ? '<div><b>*** DESFEITO ***</b></div>' : ''}<div class="rc-l"></div><br><br><div class="rc-f">______________________________<br>${esc(x.paraNome)}</div></div>`;
+  log('caixa', 'Recibo de comissão impresso', `${x.paraNome} · ${R(x.valor)}`); save();
+  setTimeout(() => window.print(), 50);
+}
+
+/* --- tela de cada um: fechamento do dia, a receber e já recebido --- */
+VIEWS.comissao = () => {
+  if (!periodoPronto(inicioComissoes([ME.id]))) return carregando();
+  const f = F.mc || (F.mc = { dia: isoD(Date.now()) });
+  const d0 = fromIso(f.dia), hojeIso = isoD(Date.now());
+  const doDia = DB.atendimentos.filter(a => a.ts >= d0 && a.ts < d0 + 864e5 && a.status === 'ok' && execId(a) === ME.id), sd = somaPartes(doDia);
+  const p = pendente(ME.id), rec = acertosDe(ME.id).slice(0, 30);
+  const mudaDia = n => isoD(d0 + n * 864e5 + 12 * 36e5);
+  return `${ME.semCom ? '<div class="aviso">Seu cadastro está marcado como "não recebe comissão". Os valores abaixo são só para conferência.</div>' : ''}
+    <div class="dianav"><button class="btn" onclick="F.mc.dia='${mudaDia(-1)}';rv()" aria-label="Dia anterior">‹</button>
+      <label><input type="date" value="${f.dia}" max="${hojeIso}" onchange="F.mc.dia=this.value||F.mc.dia;rv()"></label>
+      <button class="btn" ${f.dia >= hojeIso ? 'disabled' : ''} onclick="F.mc.dia='${mudaDia(1)}';rv()" aria-label="Próximo dia">›</button></div>
+    <div class="stats">
+      <div class="stat y"><span>Minha parte ${f.dia === hojeIso ? 'hoje' : 'no dia'}</span><b>${R(sd.com)}</b><small>${doDia.length} serviço(s) · mão de obra ${R(sd.serv)}</small></div>
+      <div class="stat"><span>A receber</span><b>${R(p.valor)}</b><small>${p.pos.length ? `${p.pos.length} serviço(s) desde ${dts(p.desde).slice(0, 5)}` : 'nada pendente'}</small></div></div>
+    <div class="card destaque"><h3>Fechamento ${f.dia === hojeIso ? 'de hoje' : 'do dia ' + dts(d0).slice(0, 5)}</h3>${fechamentoDia(d0, ME.id)}</div>
+    ${p.vn ? `<div class="aviso r">Atendimento cancelado depois de pago: ${R(p.vn)} será descontado no próximo acerto.</div>` : ''}
+    <div class="card"><h3>Já recebi</h3>${rec.length ? `<table class="tbl"><thead><tr><th>Data</th><th class="num">Serviços</th><th>Forma</th><th class="num">Valor</th></tr></thead><tbody>${rec.map(x => `<tr class="click ${x.desfeito ? 'cx' : ''}" onclick="verAcerto('${x.id}')">
+      ${td('', dt(x.ts), 't1')}${td('Serviços', x.n, 'num')}${td('Forma', x.forma)}${td('Valor', (x.desfeito ? '<span class="bd r">desfeito</span> ' : '') + `<b>${R(x.valor)}</b>`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum acerto ainda.')}</div>`;
+};
 
 /* ================= EQUIPE E SERVIÇOS ================= */
 const podeGerir = u => isAdm() || (ME.role === 'ger' && u.role === 'func');
@@ -1416,6 +1581,7 @@ function formUser(id) {
   const proprio = u && u.id === ME.id;
   modal(u ? 'Editar pessoa' : 'Novo funcionário', `<label>Nome completo<input id="m_nome" value="${esc(u ? u.nome : '')}" autocomplete="off"></label>
     <label>Função<select id="m_role" ${proprio ? 'disabled' : ''}>${opts(roles, u ? u.role : 'func')}</select></label>
+    <label class="chk"><input type="checkbox" id="m_com" ${u && u.semCom ? '' : 'checked'}> Recebe comissão pelos serviços</label>
     ${u ? '' : `<div class="row"><label>Código (6 primeiros nºs do CPF)<input id="m_c1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label><label>Repita<input id="m_c2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label></div>`}`,
     [{ t: 'Cancelar' }, {
       t: 'Salvar', cls: 'y', fn: () => {
@@ -1423,11 +1589,12 @@ function formUser(id) {
         if (nome.length < 2) { toast('Informe o nome.', 'err'); return false; }
         if (u) {
           if (u.role === 'adm' && role !== 'adm' && !outroDonoAtivo(u)) { toast('Precisa existir pelo menos uma pessoa com controle total ativa.', 'err'); return false; }
-          const antes = { nome: u.nome, role: u.role }; u.nome = nome; u.role = role;
-          log('cadastro', 'Pessoa alterada', `${nome} · ${FUNCOES[role]}`, { id: u.id, antes, depois: { nome, role } });
+          const com = $('#m_com').checked, antes = { nome: u.nome, role: u.role, comissao: !u.semCom }; u.nome = nome; u.role = role;
+          if (com) delete u.semCom; else u.semCom = true;
+          log('cadastro', 'Pessoa alterada', `${nome} · ${FUNCOES[role]}${antes.comissao !== com ? (com ? ' · passa a receber comissão' : ' · deixa de receber comissão') : ''}`, { id: u.id, antes, depois: { nome, role, comissao: com } });
         } else {
           const erro = validaCodigo(val('m_c1'), val('m_c2')); if (erro) { toast(erro, 'err'); return false; }
-          const n = novoUser(nome, role, val('m_c1')); DB.users.push(n);
+          const n = novoUser(nome, role, val('m_c1')); if (!$('#m_com').checked) n.semCom = true; DB.users.push(n);
           log('cadastro', 'Pessoa cadastrada', `${nome} · ${FUNCOES[role]}`, { id: n.id, nome, role });
         }
         save().then(ok => { if (ok) toast('Salvo.'); }); rv();
@@ -1611,6 +1778,7 @@ function carregarDemo() {
   FAKE_TS = hoje - 15 * 864e5 + 7 * H;
   const mk = (nome, role, cod) => { const u = novoUser(nome, role, cod); u.criadoPor = 'Demonstração'; DB.users.push(u); return u; };
   const ger = mk('Paulinho Souza', 'adm', '111111'), joca = mk('Joca Lima', 'func', '222222'), biel = mk('Biel Santos', 'ger', '333333');
+  ger.semCom = true;   // o dono não recebe comissão
   log('sistema', 'Sistema iniciado', 'Demonstração com dados fictícios', null, ger);
   const P = (nome, cat, cod, qtd, min, custo, preco) => { const p = { id: uid(), nome, cat, cod, un: 'un', qtd, min, custo, preco, ativo: true, criadoEm: agora() }; DB.produtos.push(p); DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: nome, tipo: 'Entrada', qtd, saldo: qtd, obs: 'Estoque inicial' }); log('estoque', 'Produto cadastrado', `${nome} · ${qtd} un`, null, ger); return p; };
   const prods = [
@@ -1669,6 +1837,7 @@ function carregarDemo() {
     if (d === 9) { FAKE_TS = t + 40 * MIN; const p = prods[0]; p.qtd += 8; DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: p.nome, tipo: 'Entrada', qtd: 8, saldo: p.qtd, obs: 'NF 4471 · Distribuidora' }); log('estoque', 'Entrada de estoque', `${p.nome}: +8 (saldo ${p.qtd - 8} → ${p.qtd}) · NF 4471`, null, ger); }
     if (d > 0) {
       FAKE_TS = Math.max(base + 18.5 * H, t + 60 * MIN) + rnd(20) * MIN;
+      if (d <= 7 && !DB.acertos.length) { FAKE_TS += 5 * MIN; [joca, biel].forEach(p => gravarAcerto(ger, p, cx, 'Dinheiro', 'Acerto da semana')); FAKE_TS += 5 * MIN; }
       const fecha = pick([joca, biel, ger]);
       gravarFechamento(fecha, cx, r2(resumoCaixa(cx).esperado + pick([0, 0, 0, 0, -5, 2, -10, 0.5])), '');
       log('acesso', 'Logout', 'Saiu do sistema', null, fecha);
