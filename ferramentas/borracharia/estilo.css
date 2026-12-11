@@ -487,3 +487,26 @@ html.claro{--bg:#f2f0ea;--p1:#fff;--p2:#f6f4ee;--ln:#d9d5ca;--tx:#1b1b1b;--mu:#6
 .btn.big{white-space:normal;text-align:center;line-height:1.2}
 .atender>*{min-width:0}
 .aguard .tbl td.acoes .btn{flex:1}
+/* estoque > configurar */
+[hidden]{display:none!important}
+.tbl.cfg tr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px}
+.tbl.cfg td{display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:0;text-align:left}
+.tbl.cfg td.t1{grid-column:1/-1;display:block;font-size:14.5px;padding-bottom:0}
+.tbl.cfg td.usa .chk{display:inline-flex;align-items:center;gap:6px;width:auto}
+.tbl.cfg td.t1 .mu{display:block;font-weight:400}
+.tbl.cfg td.usa{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center}
+.tbl.cfg td::before{font-size:10.5px}
+.tbl.cfg input:not([type=checkbox]){width:100%;padding:7px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.tbl.cfg td .chk{margin:0}
+.tbl.cfg .btn.link{width:auto;min-height:0;padding:2px 0;font-size:12.5px;text-decoration:underline}
+.salvar-fixo{position:sticky;bottom:calc(var(--bnav) + 10px + env(safe-area-inset-bottom));z-index:25;margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--y);color:#111;border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-weight:700}
+.salvar-fixo span{flex:1;min-width:120px}
+.salvar-fixo .btn{background:#111;color:#fff;border-color:#111}
+.salvar-fixo .btn.y{background:#fff;color:#111;border-color:#fff}
+@media (min-width:900px){
+  .tbl.cfg tr{display:table-row}
+  .tbl.cfg td{display:table-cell}
+  .tbl.cfg td.t1 .mu{display:inline}
+  .tbl.cfg input:not([type=checkbox]){width:100px}
+  .tbl.cfg td.t1,.tbl.cfg td.usa{display:table-cell}
+}

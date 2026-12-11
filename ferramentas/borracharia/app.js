@@ -102,11 +102,32 @@ const configPadrao = () => ({ retencaoDias: 365, sessaoHoras: 3, loja: 'Paulinho
 const catalogoPadrao = () => ['Conserto de pneu', 'Montagem', 'Rodízio', 'Rodízio sem montagem', 'Rosca de roda', 'Troca de óleo mineral', 'Troca de óleo semissintético',
   'Troca de bico', 'Troca de válvula', 'Vulcanização', 'Troca de pastilha (moto)', 'Troca de relação (moto)', 'Esticar corrente', 'Engraxar corrente', 'Socorro externo']
   .map(nome => ({ id: uid(), nome, preco: ({ 'Conserto de pneu': 30, 'Montagem': 20 })[nome] || 0, ativo: true }));   // os demais preços a gerência define em Equipe e serviços
-/* o que a oficina vende; carro e moto em itens separados, porque o estoque é diferente */
-const produtosPadrao = () => [['Pneu novo · carro', 'Pneu novo', 'Carro'], ['Pneu novo · moto', 'Pneu novo', 'Moto'], ['Pneu usado · carro', 'Pneu usado', 'Carro'], ['Pneu usado · moto', 'Pneu usado', 'Moto'],
-  ['Pneu remold · carro', 'Pneu remold', 'Carro'], ['Pneu remold · moto', 'Pneu remold', 'Moto'],
-  ['Pneu riscado · carro', 'Pneu riscado', 'Carro'], ['Pneu riscado · moto', 'Pneu riscado', 'Moto'], ['Câmara de ar · moto', 'Câmara de ar', 'Moto'], ['Parafuso de roda · carro', 'Parafuso de roda', 'Carro'], ['Parafuso de roda · moto', 'Parafuso de roda', 'Moto']]
-  .map(([nome, cat, cod]) => ({ id: uid(), nome, cat, cod, un: 'un', qtd: 0, min: 0, custo: 0, preco: 0, ativo: true, criadoEm: agora() }));
+/* estoque padrão: o que uma borracharia de carro e moto costuma ter. Sem quantidade e sem preço:
+   a gerência desativa o que não vende, acerta preço/mínimo em Estoque > Configurar e inclui o que faltar. */
+const MEDIDAS_CARRO = ['165/70 R13', '175/70 R13', '175/65 R14', '175/70 R14', '185/60 R14', '185/65 R14', '185/70 R14', '185/60 R15', '185/65 R15', '195/55 R15', '195/60 R15', '195/65 R15', '205/55 R16', '205/60 R16', '215/65 R16', '205/75 R16 (utilitário)'];
+const MEDIDAS_MOTO = ['2.75-18 dianteiro', '80/100-18 dianteiro', '90/90-18 traseiro', '100/80-18 traseiro', '60/100-17 dianteiro', '80/100-14 traseiro', '90/90-19 dianteiro', '110/90-17 traseiro', '100/90-18 traseiro', '110/70-17 dianteiro', '130/70-17 traseiro', '140/70-17 traseiro'];
+const VEICULOS = ['Carro', 'Moto', 'Carro e moto'];
+function produtosPadrao() {
+  const l = [], P = (nome, cat, veic, medida = '', un = 'un') => l.push({ id: uid(), nome, cat, veic, medida, cod: '', un, qtd: 0, min: 0, custo: 0, preco: 0, ativo: true, criadoEm: agora() });
+  ['Novo', 'Usado', 'Remold', 'Riscado'].forEach(c => MEDIDAS_CARRO.forEach(m => P(`Pneu ${c.toLowerCase()} ${m} · carro`, 'Pneu ' + c.toLowerCase(), 'Carro', m)));
+  ['Novo', 'Usado'].forEach(c => MEDIDAS_MOTO.forEach(m => P(`Pneu ${c.toLowerCase()} ${m} · moto`, 'Pneu ' + c.toLowerCase(), 'Moto', m)));
+  ['Aro 14', 'Aro 17', 'Aro 18', 'Aro 19'].forEach(a => P(`Câmara de ar ${a.toLowerCase()} · moto`, 'Câmara de ar', 'Moto', a));
+  P('Válvula TR13 (carro)', 'Válvula / bico', 'Carro', 'TR13'); P('Válvula TR15 (carro)', 'Válvula / bico', 'Carro', 'TR15'); P('Válvula de moto (sem câmara)', 'Válvula / bico', 'Moto');
+  P('Bico de câmara de ar', 'Válvula / bico', 'Moto'); P('Tampa de válvula', 'Válvula / bico', 'Carro e moto');
+  ['R-10', 'R-12', 'R-15', 'R-20'].forEach(r => P(`Manchão ${r}`, 'Remendo / manchão', 'Carro e moto', r)); P('Remendo a frio (câmara)', 'Remendo / manchão', 'Moto');
+  P('Reparo tubeless (macarrão)', 'Remendo / manchão', 'Carro e moto'); P('Cola de vulcanização', 'Ferramenta / insumo', 'Carro e moto'); P('Raspa / lixa de vulcanização', 'Ferramenta / insumo', 'Carro e moto');
+  P('Parafuso de roda · carro', 'Parafuso de roda', 'Carro', 'M12x1,5'); P('Porca de roda · carro', 'Parafuso de roda', 'Carro', 'M12x1,5'); P('Parafuso de roda · moto', 'Parafuso de roda', 'Moto');
+  P('Óleo 20W50 mineral · moto (1 L)', 'Óleo', 'Moto', '1 L'); P('Óleo 10W30 semissintético · moto (1 L)', 'Óleo', 'Moto', '1 L');
+  P('Pastilha de freio · moto', 'Peça de moto', 'Moto'); P('Kit relação · moto', 'Peça de moto', 'Moto', '', 'jogo'); P('Corrente · moto', 'Peça de moto', 'Moto');
+  P('Lubrificante de corrente (spray)', 'Ferramenta / insumo', 'Moto'); P('Graxa', 'Ferramenta / insumo', 'Carro e moto');
+  return l;
+}
+/* produtos de bases antigas: deduz veículo e medida pelo nome */
+function completaProduto(p) {
+  if (!p.veic) p.veic = /moto/i.test(p.nome + ' ' + (p.cod || '')) ? 'Moto' : /carro/i.test(p.nome + ' ' + (p.cod || '')) ? 'Carro' : (/^Pneu/.test(p.cat) ? 'Carro' : 'Carro e moto');
+  if (p.medida === undefined) { const m = p.nome.match(/\d{2,3}\/\d{2,3}\s?-?\s?R?\s?\d{2}|\d\.\d{2}-\d{2}/i); p.medida = m ? m[0] : ''; }
+  return p;
+}
 const baixoEst = p => p.qtd < 0 || (p.min > 0 && p.qtd <= p.min);   // mínimo 0 = sem alerta
 
 /* comissão: quem faz o serviço ganha uma parte da MÃO DE OBRA (serviços + montagem embutida
@@ -136,6 +157,7 @@ function normaliza() {
   const base = novoDB();
   for (const k in base) if (DB[k] === undefined) DB[k] = base[k];
   DB.config = Object.assign(configPadrao(), DB.config || {});
+  DB.produtos.forEach(completaProduto);
   DB.seq = Object.assign({ atend: 1 }, DB.seq || {});
   if (!DB.meta || DB.meta.logN === undefined) {             // dados antigos: monta a cadeia a partir do log
     DB.log.forEach((e, i) => { if (e.n == null) e.n = i + 1; });
@@ -867,14 +889,30 @@ function quemFezHTML() {
   if (!CART.ex || !l.some(u => u.id === CART.ex)) CART.ex = ME.id;
   return `<label class="quemfez">Quem fez o serviço${isGer() ? ' <span>(recebe a comissão)</span>' : ''}<select onchange="CART.ex=this.value">${l.map(u => `<option value="${u.id}" ${u.id === CART.ex ? 'selected' : ''}>${esc(u.nome)}${u.id === ME.id ? ' (você)' : ''}</option>`).join('')}</select></label>`;
 }
-/* venda de pneu: são dezenas de preços (carro, moto, novo, usado, remold, riscado, cada medida),
-   então por enquanto escolhe o tipo e digita o preço na hora; tudo fica registrado no atendimento.
-   Se existir no estoque o item do mesmo tipo (ex.: "Pneu remold · carro"), a venda dá baixa nele. */
+/* venda de pneu: escolhe carro/moto e a condição; a medida vem do estoque (dá baixa no item certo
+   e já puxa o preço da tabela). "Outra medida" deixa digitar uma medida que não está cadastrada. */
 const PNEU_V = ['Carro', 'Moto'], PNEU_C = ['Novo', 'Usado', 'Remold', 'Riscado'];
+const pneusDo = (v, c) => DB.produtos.filter(p => p.ativo && p.cat === 'Pneu ' + c.toLowerCase() && p.medida && (p.veic === v || p.veic === 'Carro e moto'))
+  .sort((a, b) => (b.qtd > 0) - (a.qtd > 0) || a.medida.localeCompare(b.medida, 'pt-BR', { numeric: true }));
+function pneuOpcoes() {
+  const l = pneusDo(CART.pv || 'Carro', CART.pc || 'Novo');
+  if (!l.length) return `<option value="_">Nenhuma medida cadastrada · digitar</option>`;
+  return `<option value="">Escolha a medida…</option>${l.map(p => `<option value="${p.id}">${esc(p.medida)} · ${p.qtd > 0 ? p.qtd + ' em estoque' : 'sem estoque'}${p.preco ? ' · ' + R(p.preco) : ''}</option>`).join('')}<option value="_">Outra medida (digitar)</option>`;
+}
+function pneuSeg(k, x, el) {
+  CART[k] = x; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));
+  const s = $('#pn_sel'); if (s) { s.innerHTML = pneuOpcoes(); pneuMed(s.value); }
+}
+function pneuMed(id) {
+  const outra = id === '_', w = $('#pn_mw'); if (w) w.hidden = !outra;
+  const p = id && !outra ? DB.produtos.find(x => x.id === id) : null;
+  if (p && p.preco) $('#pn_p').value = fmtN(p.preco);
+}
 function pneuHTML() {
-  const sg = (lista, atual, k) => `<div class="pseg">${lista.map(x => `<button class="${x === atual ? 'on' : ''}" onclick="CART.${k}='${x}';this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this))">${x}</button>`).join('')}</div>`;
+  const sg = (lista, atual, k) => `<div class="pseg">${lista.map(x => `<button class="${x === atual ? 'on' : ''}" onclick="pneuSeg('${k}','${x}',this)">${x}</button>`).join('')}</div>`;
   return `<div class="card"><h3>Venda de pneu</h3>${sg(PNEU_V, CART.pv || 'Carro', 'pv')}${sg(PNEU_C, CART.pc || 'Novo', 'pc')}
-    <label>Medida / descrição<input id="pn_m" placeholder="Ex.: 175/70 R13 · 90/90-18 traseiro" autocomplete="off"></label>
+    <label>Medida<select id="pn_sel" onchange="pneuMed(this.value);if(this.value==='_')$('#pn_m').focus()">${pneuOpcoes()}</select></label>
+    <label id="pn_mw" ${pneusDo(CART.pv || 'Carro', CART.pc || 'Novo').length ? 'hidden' : ''}>Medida / descrição<input id="pn_m" placeholder="Ex.: 175/70 R13 · 90/90-18 traseiro" autocomplete="off"></label>
     <div class="row"><label>Quantidade<input id="pn_q" type="number" inputmode="numeric" min="1" step="1" value="1"></label><label>Preço de cada (R$)<input id="pn_p" inputmode="decimal" placeholder="0,00" autocomplete="off"></label></div>
     <label>Mão de obra por pneu (R$) <span class="mu small">já dentro do preço</span><input id="pn_mo" inputmode="decimal" placeholder="Ex.: 20,00" value="${moPadrao() ? fmtN(moPadrao()) : ''}" autocomplete="off"></label>
     <button class="btn y w100" onclick="addPneu()">Adicionar pneu</button></div>`;
@@ -882,17 +920,23 @@ function pneuHTML() {
 /* mão de obra sugerida para o pneu: a última usada nesta comanda, senão o preço da Montagem */
 function moPadrao() { const s = DB.catalogo.find(x => x.ativo && x.nome === 'Montagem'); return CART.mo != null ? CART.mo : (s ? s.preco : 0); }
 function addPneu() {
-  const v = CART.pv || 'Carro', c = CART.pc || 'Novo', med = val('pn_m').slice(0, 60);
+  const v = CART.pv || 'Carro', c = CART.pc || 'Novo', sel = val('pn_sel');
+  if (!sel) { toast('Escolha a medida do pneu.', 'err'); $('#pn_sel').focus(); return; }
+  const doEst = sel !== '_' ? DB.produtos.find(p => p.id === sel) : null;
+  const med = doEst ? doEst.medida : val('pn_m').slice(0, 60);
+  if (sel === '_' && !med) { toast('Digite a medida do pneu.', 'err'); $('#pn_m').focus(); return; }
   const q = Math.max(1, Math.round(num(val('pn_q')) || 1)), preco = r2(Math.max(0, num(val('pn_p'))));
   if (!preco) { toast('Digite o preço do pneu.', 'err'); $('#pn_p').focus(); return; }
   const mo = r2(Math.max(0, num(val('pn_mo'))));
   if (mo > preco) { toast('A mão de obra não pode ser maior que o preço do pneu.', 'err'); $('#pn_mo').focus(); return; }
-  const prod = DB.produtos.find(p => p.ativo && p.cat === 'Pneu ' + c.toLowerCase() && p.cod === v);
+  // medida digitada: só dá baixa num item genérico antigo (ex.: "Pneu remold · carro", sem medida)
+  const prod = doEst || DB.produtos.find(p => p.ativo && p.cat === 'Pneu ' + c.toLowerCase() && !p.medida && p.cod === v);
   const nome = `Pneu ${c.toLowerCase()} · ${v.toLowerCase()}${med ? ' · ' + med : ''}`;
-  CART.itens.push({ tipo: 'P', ref: prod ? prod.id : null, nome, qtd: q, preco, mo, pneu: { veic: v, cond: c, medida: med } });
+  CART.itens.push({ tipo: 'P', ref: prod ? prod.id : null, nome, qtd: q, preco, precoTab: doEst && doEst.preco ? doEst.preco : undefined, mo, pneu: { veic: v, cond: c, medida: med } });
   CART.mo = mo;
-  $('#pn_m').value = ''; $('#pn_q').value = 1; $('#pn_p').value = '';
+  const ps = $('#pn_sel'); ps.value = ps.options[0].value; pneuMed(ps.value); $('#pn_m').value = ''; $('#pn_q').value = 1; $('#pn_p').value = '';
   vibra(); refazComanda(); toast('Adicionado: ' + nome);
+  if (doEst && doEst.qtd < q) toast(`Atenção: o estoque mostra ${doEst.qtd} desse pneu. Confira e lance a entrada.`, 'err');
 }
 function refazComanda() { if (!CART) return; const c = $('#comanda'); if (c) c.innerHTML = comandaHTML(); const f = $('#fbarw'); if (f) f.innerHTML = fbarHTML(); }
 function addServ(id) {
@@ -1233,19 +1277,22 @@ function verCaixa(id) {
 
 /* ================= ESTOQUE ================= */
 VIEWS.estoque = () => {
-  const f = F.es || (F.es = { tab: 'p', q: '', cat: '', baixo: false, inat: false, de: isoD(Date.now() - 29 * 864e5), ate: isoD(Date.now()), tipo: '', mq: '' });
-  const tabs = `<div class="tabs"><button class="${f.tab === 'p' ? 'on' : ''}" onclick="F.es.tab='p';rv()">Produtos</button><button class="${f.tab === 'm' ? 'on' : ''}" onclick="F.es.tab='m';rv()">Movimentações</button></div>`;
+  const f = F.es || (F.es = { tab: 'p', q: '', cat: '', veic: '', baixo: false, inat: false, de: isoD(Date.now() - 29 * 864e5), ate: isoD(Date.now()), tipo: '', mq: '' });
+  const tabs = `<div class="tabs"><button class="${f.tab === 'p' ? 'on' : ''}" onclick="F.es.tab='p';rv()">Produtos</button>${isGer() ? `<button class="${f.tab === 'c' ? 'on' : ''}" onclick="F.es.tab='c';rv()">Configurar</button>` : ''}<button class="${f.tab === 'm' ? 'on' : ''}" onclick="F.es.tab='m';rv()">Movimentações</button></div>`;
   if (f.tab === 'm') return tabs + movsEstoque(f);
+  if (f.tab === 'c' && isGer()) return tabs + configEstoque(f);
   let l = DB.produtos.filter(p => f.inat ? !p.ativo : p.ativo);
   if (f.cat) l = l.filter(p => p.cat === f.cat);
+  if (f.veic) l = l.filter(p => p.veic === f.veic || p.veic === 'Carro e moto');
   if (f.baixo) l = l.filter(baixoEst);
-  if (f.q) { const q = f.q.toLowerCase(); l = l.filter(p => (p.nome + ' ' + p.cat + ' ' + (p.cod || '')).toLowerCase().includes(q)); }
+  if (f.q) { const q = f.q.toLowerCase(); l = l.filter(p => (p.nome + ' ' + p.cat + ' ' + (p.medida || '') + ' ' + (p.cod || '')).toLowerCase().includes(q)); }
   l.sort(byNome);
   const at = DB.produtos.filter(p => p.ativo);
   const vc = at.reduce((s, p) => s + Math.max(0, p.qtd) * p.custo, 0), vv = at.reduce((s, p) => s + Math.max(0, p.qtd) * p.preco, 0);
   return tabs + `<div class="filtros">
     <label class="grow">Buscar<input type="search" value="${esc(f.q)}" placeholder="nome, medida, categoria" onchange="F.es.q=this.value;rv()"></label>
     <label>Categoria<select onchange="F.es.cat=this.value;rv()"><option value="">Todas</option>${opts(CATEGORIAS, f.cat)}</select></label>
+    <label>Veículo<select onchange="F.es.veic=this.value;rv()"><option value="">Todos</option>${opts(['Carro', 'Moto'], f.veic)}</select></label>
     <label class="chk"><input type="checkbox" ${f.baixo ? 'checked' : ''} onchange="F.es.baixo=this.checked;rv()"> Só estoque baixo</label>
     ${isGer() ? `<label class="chk"><input type="checkbox" ${f.inat ? 'checked' : ''} onchange="F.es.inat=this.checked;rv()"> Inativos</label><button class="btn y" onclick="formProd()">Novo produto</button>` : ''}
   </div>
@@ -1257,6 +1304,70 @@ VIEWS.estoque = () => {
     ${td('', `<button class="btn sm" onclick="movEst('${p.id}','E')">+ Entrada</button><button class="btn sm" onclick="movEst('${p.id}','S')">− Saída</button>${isGer() ? `<button class="btn sm" onclick="movEst('${p.id}','A')">Ajuste</button><button class="btn sm" onclick="formProd('${p.id}')">Editar</button>` : ''}`, 'acoes')}</tr>`).join('')}</tbody></table>`
       : vazio(DB.produtos.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado ainda.')}`;
 };
+/* ---- configurar o estoque: preço, custo, mínimo e ativo de vários produtos numa tela só ---- */
+const ESTQ_ED = {};   // alterações ainda não salvas: { id: { preco, custo, min, ativo } }
+function configEstoque(f) {
+  let l = DB.produtos.slice();
+  if (f.cat) l = l.filter(p => p.cat === f.cat);
+  if (f.veic) l = l.filter(p => p.veic === f.veic || p.veic === 'Carro e moto');
+  if (f.q) { const q = f.q.toLowerCase(); l = l.filter(p => (p.nome + ' ' + p.cat + ' ' + (p.medida || '') + ' ' + (p.cod || '')).toLowerCase().includes(q)); }
+  l.sort((a, b) => (b.ativo - a.ativo) || a.cat.localeCompare(b.cat) || byNome(a, b));
+  const faltam = produtosPadrao().filter(x => !DB.produtos.some(p => p.nome.toLowerCase() === x.nome.toLowerCase())).length;
+  const v = (p, k) => (ESTQ_ED[p.id] && ESTQ_ED[p.id][k] !== undefined ? ESTQ_ED[p.id][k] : p[k]);
+  const n = Object.keys(ESTQ_ED).length;
+  return `<div class="filtros">
+    <label class="grow">Buscar<input type="search" value="${esc(f.q)}" placeholder="nome, medida, categoria" onchange="F.es.q=this.value;rv()"></label>
+    <label>Categoria<select onchange="F.es.cat=this.value;rv()"><option value="">Todas</option>${opts(CATEGORIAS, f.cat)}</select></label>
+    <label>Veículo<select onchange="F.es.veic=this.value;rv()"><option value="">Todos</option>${opts(['Carro', 'Moto'], f.veic)}</select></label>
+    <button class="btn y" onclick="formProd()">Novo produto</button>
+  </div>
+  <div class="aviso"><span>Aqui é só a configuração: preço, custo, mínimo para alerta e o que a oficina trabalha. <b>Quantidade</b> entra depois, por Entrada ou Ajuste.</span></div>
+  ${faltam ? `<div class="barra"><span class="mu">${faltam} item(ns) da lista padrão ainda não estão cadastrados.</span><button class="btn" onclick="completarEstoque()">Incluir lista padrão</button></div>` : ''}
+  <div class="resumo">${l.length} produto(s) · ${l.filter(p => v(p, 'ativo')).length} em uso</div>
+  ${l.length ? `<table class="tbl cfg"><thead><tr><th>Produto</th><th>Usa</th><th class="num">Custo</th><th class="num">Preço</th><th class="num">Mínimo</th></tr></thead><tbody>${l.map(p => `<tr class="${v(p, 'ativo') ? '' : 'cx'}">
+    ${td('', `${esc(p.nome)} <span class="mu small">${esc(p.cat)}${p.veic ? ' · ' + esc(p.veic) : ''}</span> <button class="btn link sm" onclick="formProd('${p.id}')">editar</button>`, 't1')}
+    ${td('Trabalha com', `<label class="chk"><input type="checkbox" ${v(p, 'ativo') ? 'checked' : ''} onchange="edEst('${p.id}','ativo',this.checked)"> sim</label>`, 'usa')}
+    ${td('Custo (R$)', `<input inputmode="decimal" value="${v(p, 'custo') ? fmtN(v(p, 'custo')) : ''}" placeholder="0,00" onchange="edEst('${p.id}','custo',this.value)">`, 'num')}
+    ${td('Preço (R$)', `<input inputmode="decimal" value="${v(p, 'preco') ? fmtN(v(p, 'preco')) : ''}" placeholder="0,00" onchange="edEst('${p.id}','preco',this.value)">`, 'num')}
+    ${td('Mínimo', `<input type="number" inputmode="numeric" min="0" step="1" value="${v(p, 'min')}" onchange="edEst('${p.id}','min',this.value)">`, 'num')}</tr>`).join('')}</tbody></table>` : vazio('Nenhum produto com esse filtro.')}
+  <div id="estq-salvar">${barraSalvarEst()}</div>`;
+}
+const barraSalvarEst = () => { const n = Object.keys(ESTQ_ED).length; return n ? `<div class="salvar-fixo"><span>${n} produto(s) alterado(s)</span><button class="btn" onclick="descartarEst()">Descartar</button><button class="btn y" onclick="salvarEst()">Salvar</button></div>` : ''; };
+function edEst(id, k, valor) {
+  const p = DB.produtos.find(x => x.id === id); if (!p) return;
+  const novo = k === 'ativo' ? !!valor : k === 'min' ? Math.max(0, parseInt(valor, 10) || 0) : r2(Math.max(0, num(valor)));
+  const e = ESTQ_ED[id] || (ESTQ_ED[id] = {});
+  if (novo === p[k]) delete e[k]; else e[k] = novo;
+  if (!Object.keys(e).length) delete ESTQ_ED[id];
+  if ((k === 'preco' || k === 'custo') && event && event.target) event.target.value = novo ? fmtN(novo) : '';
+  if (k === 'ativo') { const tr = event && event.target && event.target.closest('tr'); if (tr) tr.classList.toggle('cx', !novo); }
+  const b = $('#estq-salvar'); if (b) b.innerHTML = barraSalvarEst();
+}
+function descartarEst() { Object.keys(ESTQ_ED).forEach(k => delete ESTQ_ED[k]); rv(); }
+function salvarEst() {
+  if (!isGer()) return;
+  const mud = [];
+  Object.entries(ESTQ_ED).forEach(([id, e]) => {
+    const p = DB.produtos.find(x => x.id === id); if (!p) return;
+    const antes = {}; Object.keys(e).forEach(k => antes[k] = p[k]);
+    Object.assign(p, e); mud.push({ id, nome: p.nome, antes, depois: e });
+  });
+  if (!mud.length) return;
+  const rot = k => ({ preco: 'preço', custo: 'custo', min: 'mínimo', ativo: 'em uso' })[k];
+  log('estoque', 'Estoque configurado', `${mud.length} produto(s): ` + mud.slice(0, 6).map(m => `${m.nome} (${Object.keys(m.depois).map(rot).join(', ')})`).join('; ') + (mud.length > 6 ? '…' : ''), { alteracoes: mud });
+  Object.keys(ESTQ_ED).forEach(k => delete ESTQ_ED[k]);
+  save().then(ok => { if (ok) toast(`${mud.length} produto(s) salvos.`); }); rv();
+}
+function completarEstoque() {
+  if (!isGer()) return;
+  const novos = produtosPadrao().filter(x => !DB.produtos.some(p => p.nome.toLowerCase() === x.nome.toLowerCase()));
+  if (!novos.length) return toast('A lista padrão já está toda cadastrada.');
+  confirma(`Incluir <b>${novos.length}</b> produto(s) da lista padrão (pneus por medida, câmaras, válvulas, remendos, óleo e peças de moto)?<br><span class="mu small">Entram sem quantidade e sem preço. O que a oficina não trabalha você desmarca em "Usa".</span>`, () => {
+    DB.produtos.push(...novos);
+    log('estoque', 'Lista padrão incluída', `${novos.length} produto(s) sem quantidade`, { nomes: novos.map(p => p.nome) });
+    save().then(ok => { if (ok) toast(`${novos.length} produto(s) incluídos.`); }); rv();
+  });
+}
 function movsEstoque(f) {
   const filtros = `<div class="filtros"><label class="grow">Buscar<input type="search" value="${esc(f.mq)}" placeholder="produto, pessoa, observação" onchange="F.es.mq=this.value;rv()"></label>${filtroDatas('es')}
     <label>Tipo<select onchange="F.es.tipo=this.value;rv()"><option value="">Todos</option>${opts(['Entrada', 'Saída', 'Venda', 'Ajuste', 'Estorno'], f.tipo)}</select></label></div>`;
@@ -1302,13 +1413,14 @@ function formProd(id) {
   if (!isGer()) return;
   const p = id ? DB.produtos.find(x => x.id === id) : null;
   const corpo = `<label>Nome<input id="m_nome" value="${esc(p ? p.nome : '')}" placeholder="Ex.: Pneu 175/70 R13"></label>
-    <div class="row"><label>Categoria<select id="m_cat">${opts(CATEGORIAS, p ? p.cat : '')}</select></label><label>Medida / código<input id="m_cod" value="${esc(p ? p.cod : '')}"></label></div>
+    <div class="row"><label>Categoria<select id="m_cat">${opts(CATEGORIAS, p ? p.cat : '')}</select></label><label>Veículo<select id="m_veic">${opts(VEICULOS, p ? p.veic || 'Carro e moto' : 'Carro e moto')}</select></label></div>
+    <div class="row"><label>Medida<input id="m_med" value="${esc(p ? p.medida || '' : '')}" placeholder="Ex.: 175/70 R13"></label><label>Código (opcional)<input id="m_cod" value="${esc(p ? p.cod || '' : '')}"></label></div>
     <div class="row"><label>Unidade<select id="m_un">${opts(UNIDADES, p ? p.un : 'un')}</select></label>${p ? '' : '<label>Qtd inicial<input id="m_q" type="number" inputmode="numeric" min="0" step="1" value="0"></label>'}<label>Estoque mínimo<input id="m_min" type="number" inputmode="numeric" min="0" step="1" value="${p ? p.min : 2}"></label></div>
     <div class="row"><label>Custo (R$)<input id="m_custo" inputmode="decimal" value="${p ? fmtN(p.custo) : ''}"></label><label>Preço de venda (R$)<input id="m_preco" inputmode="decimal" value="${p ? fmtN(p.preco) : ''}"></label></div>
     ${p ? '<p class="mu small">A quantidade muda só por Entrada, Saída ou Ajuste, para tudo ficar no histórico.</p>' : ''}`;
   const bts = [{ t: 'Cancelar' }, {
     t: 'Salvar', cls: 'y', fn: () => {
-      const d = { nome: val('m_nome'), cat: val('m_cat'), cod: val('m_cod'), un: val('m_un'), min: Math.max(0, parseInt(val('m_min'), 10) || 0), custo: num(val('m_custo')), preco: num(val('m_preco')) };
+      const d = { nome: val('m_nome'), cat: val('m_cat'), veic: val('m_veic'), medida: val('m_med'), cod: val('m_cod'), un: val('m_un'), min: Math.max(0, parseInt(val('m_min'), 10) || 0), custo: num(val('m_custo')), preco: num(val('m_preco')) };
       if (d.nome.length < 2) { toast('Informe o nome.', 'err'); return false; }
       if (p) {
         const antes = {}; Object.keys(d).forEach(k => antes[k] = p[k]);
@@ -1846,7 +1958,7 @@ function carregarDemo() {
   ger.semCom = true;   // o dono não recebe comissão
   mk('Caixa da oficina', 'caixa', '444444');   // login só do caixa
   log('sistema', 'Sistema iniciado', 'Demonstração com dados fictícios', null, ger);
-  const P = (nome, cat, cod, qtd, min, custo, preco) => { const p = { id: uid(), nome, cat, cod, un: 'un', qtd, min, custo, preco, ativo: true, criadoEm: agora() }; DB.produtos.push(p); DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: nome, tipo: 'Entrada', qtd, saldo: qtd, obs: 'Estoque inicial' }); log('estoque', 'Produto cadastrado', `${nome} · ${qtd} un`, null, ger); return p; };
+  const P = (nome, cat, cod, qtd, min, custo, preco) => { const p = completaProduto({ id: uid(), nome, cat, cod, un: 'un', qtd, min, custo, preco, ativo: true, criadoEm: agora() }); DB.produtos.push(p); DB.movEstoque.push({ id: uid(), ts: agora(), uid: ger.id, un: ger.nome, prod: p.id, pn: nome, tipo: 'Entrada', qtd, saldo: qtd, obs: 'Estoque inicial' }); log('estoque', 'Produto cadastrado', `${nome} · ${qtd} un`, null, ger); return p; };
   const prods = [
     P('Pneu novo 175/70 R13 · carro', 'Pneu novo', 'Aro 13', 12, 4, 210, 289), P('Pneu novo 185/65 R15 · carro', 'Pneu novo', 'Aro 15', 9, 4, 290, 389),
     P('Pneu usado 175/70 R14 · carro', 'Pneu usado', 'Aro 14', 6, 2, 90, 150), P('Pneu novo 90/90-18 · moto', 'Pneu novo', 'Traseiro', 5, 2, 150, 219),
