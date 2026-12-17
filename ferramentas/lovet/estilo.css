@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 /* LoVet — minimalista, claro, com o verde da logo */
 :root{
   --bg:#f6f7f3; --surf:#fff; --linha:#e4e8e0; --linha2:#eef1ea; --forte:#cfd6cb;
@@ -497,3 +498,40 @@ button.item:hover{background:var(--bg)}
   body.imprimindo .veu,body.imprimindo .acoes-grade,body.imprimindo .sh-cab .x{display:none!important}
   body.imprimindo .sheet{max-height:none;overflow:visible;box-shadow:none;border-radius:0;width:auto;padding:0;animation:none}
 }
+
+/* ---------- anexos ---------- */
+.arqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-top:6px}
+.arqs.mini{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:0}
+.arq{display:flex;flex-direction:column;gap:4px;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:inherit;min-width:0}
+.arq:hover .arq-t{border-color:var(--verde)}
+.arq-n{font-weight:700;font-size:13px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.arq small{font-size:11.5px;color:var(--mu);display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.arq .tag{font-size:10.5px;padding:1px 7px}
+.arq-t{position:relative;display:grid;place-items:center;aspect-ratio:4/3;width:100%;border-radius:12px;border:1px solid var(--linha);background:var(--bg);overflow:hidden;transition:border-color .15s}
+.arq-t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.arq-t img:not([src]){visibility:hidden}
+.arq-t i{display:grid;place-items:center;color:var(--verde)}
+.arq-t i svg{width:30px;height:30px}
+.arq-t img[src]~i{display:none}
+.arq-t.t-pdf{background:#fdf1ef}.arq-t.t-pdf i{color:var(--neg)}
+.arq-t.t-video{background:#202a24}.arq-t.t-video i{color:#fff}
+.arq-t .play{position:absolute;font-style:normal;color:#fff;font-size:14px;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;padding-left:2px}
+.arq-t.gd{width:120px;margin:0 auto}
+.arq-t.gd i svg{width:44px;height:44px}
+.so-cel{display:none}
+@media (hover:none) and (pointer:coarse){.so-cel{display:inline-flex}}
+.cab-s .linha-b.sem-m{margin:0}
+label.btn input[type=file]{display:none}
+/* janela de anexar */
+.anx-l{display:flex;flex-direction:column;gap:8px}
+.anx{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--linha);border-radius:12px;padding:7px 8px}
+.anx .arq-t{aspect-ratio:1;border-radius:9px}
+.anx .arq-t i svg{width:22px;height:22px}
+.anx-c{min-width:0;display:flex;flex-direction:column}
+.anx-c b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.anx-c small{color:var(--mu);font-size:12px}
+.frm .anx select{width:auto;max-width:132px;padding:7px 8px}
+/* visualizar */
+.arq-ver{display:grid;place-items:center;gap:8px;min-height:120px;margin-bottom:14px;text-align:center}
+.arq-ver img,.arq-ver video{max-width:100%;max-height:62vh;max-height:62dvh;border-radius:12px;background:#111}
+.quebra{overflow-wrap:anywhere}

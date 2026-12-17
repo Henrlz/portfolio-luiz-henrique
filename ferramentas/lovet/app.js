@@ -24,7 +24,7 @@ const SESSAO_H = 12, PXM = 1.25;   // horas de login; pixels por minuto na agend
 /* SO_DEMO: por enquanto só a demonstração fica ativa (sem uso real nem
    primeiro acesso). Para liberar o uso real, troque para false. */
 const SO_DEMO = true;
-const DEMO_VER = 2;   // mude para regenerar a demonstração de quem já abriu
+const DEMO_VER = 3;   // mude para regenerar a demonstração de quem já abriu
 /* sem SO_DEMO: abre na demonstração quando o link tem ?demo ou quando
    ainda ninguém começou o uso real neste navegador */
 let MODO = (() => {
@@ -150,7 +150,7 @@ function novoDB() {
   return {
     versao: 1, criadoEm: Date.now(), demo: MODO === 'demo',
     config: configPadrao(), users: [], tutores: [], animais: [], tipos: tiposPadrao(), modelos: modelosPadrao(),
-    pacotes: [], atend: [], bloqueios: [], caixa: [], anamneses: []
+    pacotes: [], atend: [], bloqueios: [], caixa: [], anamneses: [], arquivos: []
   };
 }
 function load() {
@@ -268,6 +268,7 @@ function render() {
   const anima = ANIMA; ANIMA = false;     // anima só quando muda de tela, não a cada atualização
   root.innerHTML = shell(VIEW, VIEWS[VIEW](), anima);
   if (VIEW === 'agenda') posAgenda();
+  if (VIEW === 'ajustes') usoArmazenamento();
 }
 function ir(v) { VIEW = v; ANIMA = true; render(); window.scrollTo(0, 0); }
 
@@ -754,6 +755,7 @@ ACT.verAg = id => {
     </div>
     ${a.obs ? `<p class="obs-ag"><b>Observação do agendamento:</b> ${esc(a.obs)}</p>` : ''}
     ${a.status === 'cancelado' ? '' : blocoProntuario(a, pode)}
+    ${a.status === 'cancelado' ? '' : blocoAnexosAt(a)}
     <div class="acoes-grade">${botoes.join('')}</div>`);
 };
 
@@ -1086,6 +1088,7 @@ VIEWS.paciente = () => {
     </section>
     ${cardAnamnese(a)}
     ${cardEvolucao(a, ats)}
+    ${cardAnexos(a)}
     <section class="card larga">
       <h3>Pacotes</h3>
       ${paks.length ? paks.map(p => linhaPacote(p)).join('') : vazio('Nenhum pacote ainda.')}
@@ -1509,7 +1512,7 @@ VIEWS.ajustes = () => {
       ${terChips(terapias())}
     </section>
     <section class="card"><h3>Backup</h3>
-      <p class="mu small">Os dados ficam neste navegador. Baixe uma cópia de vez em quando.</p>
+      <p class="mu small">Os dados ficam neste navegador. Baixe uma cópia de vez em quando. Os anexos (arquivos) ficam guardados neste aparelho e não entram no backup.</p><p class="mu small" id="usoArq"></p>
       <div class="linha-b"><button class="btn" data-act="backup">Baixar backup</button><label class="btn">Restaurar<input type="file" accept=".json,application/json" data-change="restaurar" hidden></label></div>
     </section>` : `
     <section class="card larga"><h3>O que você pode fazer</h3>
@@ -1668,6 +1671,285 @@ CHG.restaurar = el => {
 /* =============================================================
    DEMONSTRAÇÃO (dados fictícios)
    ============================================================= */
+/* =============================================================
+   ANEXOS DO PACIENTE (exames, raio-X, laudos, fotos, vídeos)
+   Os arquivos ficam no IndexedDB do aparelho (cabe muito mais que o
+   localStorage); em DB.arquivos fica só a ficha de cada arquivo.
+   ============================================================= */
+const CAT_ARQ = ['Exame', 'Raio-X', 'Laudo', 'Receita', 'Foto', 'Vídeo', 'Termo assinado', 'Outro'];
+const MAX_ARQ = 50 * 1024 * 1024;   // 50 MB por arquivo
+const IDB = (() => {
+  let dbp = null;
+  const abre = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('lovet_arquivos', 1);
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('arq')) d.createObjectStore('arq'); if (!d.objectStoreNames.contains('mini')) d.createObjectStore('mini'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => { dbp = null; rej(r.error); };
+  }));
+  const tx = (stores, modo, fn) => abre().then(d => new Promise((res, rej) => {
+    const t = d.transaction(stores, modo); let out;
+    Promise.resolve(fn(t)).then(v => { out = v; });
+    t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }));
+  return {
+    get: (st, k) => tx([st], 'readonly', t => t.objectStore(st).get(k)),
+    put: (k, arq, mini) => tx(['arq', 'mini'], 'readwrite', t => { t.objectStore('arq').put(arq, k); if (mini) t.objectStore('mini').put(mini, k); }),
+    del: k => tx(['arq', 'mini'], 'readwrite', t => { t.objectStore('arq').delete(k); t.objectStore('mini').delete(k); }),
+    /* apaga tudo de um modo (ex.: a demonstração antiga) */
+    limpaPrefixo: pre => tx(['arq', 'mini'], 'readwrite', t => ['arq', 'mini'].forEach(st => {
+      const c = t.objectStore(st).openCursor();
+      c.onsuccess = () => { const cur = c.result; if (!cur) return; if (String(cur.key).startsWith(pre)) cur.delete(); cur.continue(); };
+    }))
+  };
+})();
+const chaveArq = id => `${MODO}:${id}`;
+const arquivosDe = animalId => (DB.arquivos || []).filter(x => x.animalId === animalId).sort((a, b) => b.criadoEm - a.criadoEm);
+const tipoArq = x => /^image\//.test(x.tipo) ? 'img' : /^video\//.test(x.tipo) ? 'video' : /pdf/.test(x.tipo) || /\.pdf$/i.test(x.nome) ? 'pdf' : 'doc';
+const fmtTam = b => b >= 1073741824 ? Math.round(b / 1073741824) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const podeApagarArq = x => isAdm() || (!!ME && x.criadoPor === ME.id);
+const IC_ARQ = {
+  img: svg('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5.2-5.2L6 20"/>'),
+  video: svg('<rect x="3" y="5" width="13" height="14" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/>'),
+  pdf: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h5"/>'),
+  doc: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+  clipe: svg('<path d="m20.5 11.5-8.2 8.2a5.2 5.2 0 0 1-7.4-7.4l8.6-8.6a3.5 3.5 0 0 1 5 5l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/>')
+};
+const adivinhaCat = f => /^image\//.test(f.type) ? 'Foto' : /^video\//.test(f.type) ? 'Vídeo' : /pdf/.test(f.type) ? 'Exame' : 'Outro';
+
+/* miniaturas: as <img data-mini> são preenchidas depois de desenhar a tela */
+const MINIS = new Map();
+function preencheMinis() {
+  document.querySelectorAll('img[data-mini]:not([src])').forEach(async img => {
+    const id = img.dataset.mini;
+    let u = MINIS.get(id);
+    if (u === undefined) {
+      try { const b = await IDB.get('mini', chaveArq(id)); u = b ? URL.createObjectURL(b) : null; } catch (e) { u = null; }
+      MINIS.set(id, u);
+    }
+    if (u) img.src = u; else img.closest('.arq-t')?.classList.add('sem-mini');
+  });
+}
+new MutationObserver(() => requestAnimationFrame(preencheMinis)).observe(document.body, { childList: true, subtree: true });
+
+/* imagens: reduz para no máximo 2000 px (economiza espaço) e gera a miniatura */
+const carregaImg = f => new Promise((res, rej) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => res([i, u]); i.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; i.src = u; });
+const paraBlob = (fonte, w, h, max, q) => new Promise(res => {
+  const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(fonte, 0, 0, c.width, c.height);
+  c.toBlob(b => res(b), 'image/jpeg', q);
+});
+function quadroVideo(f) {
+  return new Promise(res => {
+    const u = URL.createObjectURL(f), v = document.createElement('video');
+    const fim = r => { clearTimeout(t); URL.revokeObjectURL(u); res(r); };
+    const t = setTimeout(() => fim(null), 6000);
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); };
+    v.onseeked = () => paraBlob(v, v.videoWidth, v.videoHeight, 360, 0.72).then(fim, () => fim(null));
+    v.onerror = () => fim(null);
+    v.src = u;
+  });
+}
+async function preparaArq(f) {
+  if (/^image\/(jpeg|png|webp|gif|bmp)$/.test(f.type)) {
+    try {
+      const [img, u] = await carregaImg(f);
+      const w = img.naturalWidth, h = img.naturalHeight;
+      const full = f.size > 600 * 1024 || Math.max(w, h) > 2000 ? await paraBlob(img, w, h, 2000, 0.85) : null;
+      const mini = await paraBlob(img, w, h, 360, 0.72);
+      URL.revokeObjectURL(u);
+      return full && full.size < f.size ? { blob: full, tipo: 'image/jpeg', mini } : { blob: f, tipo: f.type, mini };
+    } catch (e) { return { blob: f, tipo: f.type, mini: null }; }
+  }
+  if (/^video\//.test(f.type)) return { blob: f, tipo: f.type, mini: await quadroVideo(f) };
+  return { blob: f, tipo: f.type || 'application/octet-stream', mini: null };
+}
+
+/* ---------- telas ---------- */
+const botaoAnexar = (animalId, atId, rot = 'Anexar arquivo', cls = 'btn') => `<label class="${cls}">${IC_ARQ.clipe}${rot}<input type="file" multiple hidden data-change="anexarArq" data-animal="${animalId}" data-at="${atId || ''}" accept="image/*,video/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt"></label>`;
+function cartaoArq(x) {
+  const t = tipoArq(x);
+  return `<button class="arq" data-act="verArq" data-id="${x.id}" title="${esc(x.nome)}">
+    <span class="arq-t t-${t}">${t === 'img' || t === 'video' ? `<img data-mini="${x.id}" alt="">` : ''}<i>${IC_ARQ[t]}</i>${t === 'video' ? '<em class="play">▶</em>' : ''}</span>
+    <span class="arq-n">${esc(x.desc || x.nome)}</span>
+    <small><span class="tag">${esc(x.cat)}</span> ${dataCurta(x.criadoEm)}</small>
+  </button>`;
+}
+function cardAnexos(a) {
+  const l = arquivosDe(a.id);
+  return `<section class="card larga"><div class="cab-s"><h3>Anexos <span class="cont">${l.length}</span></h3>
+      <div class="linha-b sem-m">${botaoAnexar(a.id, '', 'Anexar', 'btn sm')}<label class="btn sm so-cel">${IC.mais}Foto<input type="file" accept="image/*" capture="environment" hidden data-change="anexarArq" data-animal="${a.id}" data-at=""></label></div></div>
+    ${l.length ? `<div class="arqs">${l.map(cartaoArq).join('')}</div>` : `<p class="mu small">Exames, raio-X, laudos, receitas, fotos e vídeos do paciente. Os arquivos ficam guardados neste aparelho.</p>`}
+  </section>`;
+}
+function blocoAnexosAt(a) {
+  const l = (DB.arquivos || []).filter(x => x.atendId === a.id);
+  return `<div class="pront"><div class="cab-s"><h4>Anexos desta sessão</h4></div>
+    ${l.length ? `<div class="arqs mini">${l.map(cartaoArq).join('')}</div>` : '<p class="mu small">Fotos, vídeos da marcha, exames trazidos pelo tutor…</p>'}
+    <div class="linha-b">${botaoAnexar(a.animalId, a.id, 'Anexar', 'btn sm')}</div></div>`;
+}
+
+/* ---------- anexar ---------- */
+let ANX = null;
+CHG.anexarArq = el => {
+  const fs = [...el.files]; el.value = '';
+  if (!fs.length) return;
+  const grandes = fs.filter(f => f.size > MAX_ARQ);
+  if (grandes.length) toast(`${grandes.length === 1 ? 'Um arquivo passou' : grandes.length + ' arquivos passaram'} de 50 MB e ${grandes.length === 1 ? 'ficou' : 'ficaram'} de fora.`);
+  const ok = fs.filter(f => f.size <= MAX_ARQ);
+  if (!ok.length) return;
+  ANX = { animalId: el.dataset.animal, atendId: el.dataset.at || '', arqs: ok.map(f => ({ f, cat: adivinhaCat(f) })) };
+  formAnexos();
+};
+function formAnexos() {
+  const an = animal(ANX.animalId) || {};
+  const ats = DB.atend.filter(x => x.animalId === an.id && x.status !== 'cancelado' && x.inicio < addDias(dia0(), 1)).sort((x, y) => y.inicio - x.inicio).slice(0, 30);
+  const n = ANX.arqs.length;
+  modal(`<form class="frm" data-form="salvaAnexos">${cabModal(n === 1 ? 'Anexar arquivo' : `Anexar ${n} arquivos`, `<span class="esp-in">${espIc(an.especie)}${esc(an.nome || '')}</span>`)}
+    <div class="anx-l">${ANX.arqs.map((x, i) => { const t = tipoArq({ tipo: x.f.type, nome: x.f.name }); return `<div class="anx">
+      <span class="arq-t t-${t}"><i>${IC_ARQ[t]}</i></span>
+      <div class="anx-c"><b>${esc(x.f.name)}</b><small>${fmtTam(x.f.size)}</small></div>
+      <select name="cat${i}" aria-label="Tipo do arquivo">${opts(CAT_ARQ, x.cat)}</select></div>`; }).join('')}</div>
+    <label>Descrição ${n > 1 ? '(vale para todos)' : ''}<input name="desc" maxlength="80" placeholder="Ex.: Raio-X do joelho direito, pós-operatório"></label>
+    <label>Ligar a um atendimento (opcional)<select name="atendId">${opts([['', 'Nenhum']].concat(ats.map(x => [x.id, `${dataCurta(x.inicio)} · ${(tipo(x.tipoId) || {}).nome || ''}`])), ANX.atendId)}</select></label>
+    <p class="mu small">Imagens grandes são reduzidas para economizar espaço. Os arquivos ficam guardados neste aparelho.</p>
+    <div class="acoes"><button type="button" class="btn" data-act="fechar">Voltar</button><button class="btn pri" id="btAnx">${n === 1 ? 'Anexar' : `Anexar ${n}`}</button></div>
+  </form>`);
+}
+let SALVANDO_ANX = false;
+FORM.salvaAnexos = async f => {
+  if (!ANX || SALVANDO_ANX) return;
+  SALVANDO_ANX = true;
+  const bt = $('#btAnx'), desc = f.desc.value.trim(), atendId = f.atendId.value || null, feitos = [];
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });   // pede para o navegador não apagar
+  try {
+    for (let i = 0; i < ANX.arqs.length; i++) {
+      const { f: arq } = ANX.arqs[i];
+      if (bt) { bt.disabled = true; bt.textContent = ANX.arqs.length > 1 ? `Salvando ${i + 1} de ${ANX.arqs.length}…` : 'Salvando…'; }
+      const p = await preparaArq(arq), id = uid();
+      await IDB.put(chaveArq(id), p.blob, p.mini);
+      const x = { id, animalId: ANX.animalId, atendId, nome: arq.name.slice(0, 120), tipo: p.tipo, tam: p.blob.size, cat: f['cat' + i].value, desc, criadoEm: Date.now(), criadoPor: ME.id };
+      DB.arquivos.push(x); feitos.push(x);
+    }
+  } catch (e) {
+    toast(e && e.name === 'QuotaExceededError' ? 'Sem espaço no aparelho para mais arquivos.' : 'Não foi possível salvar o arquivo.');
+  }
+  SALVANDO_ANX = false;
+  if (feitos.length) save();
+  const at = atendId && ANX.atendId === atendId ? atendId : '';
+  ANX = null; render();
+  if (at) ACT.verAg(at); else fechar();
+  if (feitos.length) toast(feitos.length === 1 ? 'Arquivo anexado.' : `${feitos.length} arquivos anexados.`);
+};
+
+/* ---------- ver, baixar, excluir ---------- */
+let URL_ARQ = null;
+ACT.verArq = async id => {
+  const x = byId(DB.arquivos, id); if (!x) return;
+  const an = animal(x.animalId) || {}, at = x.atendId && byId(DB.atend, x.atendId), t = tipoArq(x);
+  modal(`${cabModal(esc(x.desc || x.nome), `<span class="esp-in">${espIc(an.especie)}${esc(an.nome || '')}</span> · ${esc(x.cat)}`)}
+    <div class="arq-ver t-${t}" id="arqVer"><p class="mu">Carregando…</p></div>
+    <div class="kv">
+      <div><span>Arquivo</span><b class="quebra">${esc(x.nome)}</b><small>${fmtTam(x.tam)}</small></div>
+      <div><span>Anexado</span><b>${dataMedia(x.criadoEm)}</b><small>por ${esc(curto((user(x.criadoPor) || {}).nome) || '—')}</small></div>
+      ${at ? `<div><span>Atendimento</span><b>${dataCurta(at.inicio)}</b><small>${esc((tipo(at.tipoId) || {}).nome || '')}</small></div>` : ''}
+    </div>
+    <div class="acoes-grade">
+      <a class="btn pri" id="arqAbrir" target="_blank" rel="noopener" hidden>Abrir</a>
+      <a class="btn" id="arqBaixar" download="${esc(x.nome)}" hidden>Baixar</a>
+      <button class="btn" data-act="editArq" data-id="${x.id}">Editar</button>
+      ${at ? `<button class="btn" data-act="verAg" data-id="${at.id}">Ver o atendimento</button>` : ''}
+      <button class="btn" data-act="verPac" data-id="${an.id}">Ficha do paciente</button>
+      ${podeApagarArq(x) ? `<button class="btn perigo" data-act="arqExcluir" data-id="${x.id}">Excluir</button>` : ''}
+    </div>`);
+  let b = null;
+  try { b = await IDB.get('arq', chaveArq(id)); } catch (e) { }
+  const box = $('#arqVer'); if (!box) return;
+  if (!b) { box.innerHTML = '<p class="mu">Arquivo não encontrado neste aparelho. Os anexos ficam guardados só no aparelho onde foram adicionados.</p>'; return; }
+  if (URL_ARQ) URL.revokeObjectURL(URL_ARQ);
+  URL_ARQ = URL.createObjectURL(b);
+  box.innerHTML = t === 'img' ? `<img src="${URL_ARQ}" alt="${esc(x.desc || x.nome)}">`
+    : t === 'video' ? `<video src="${URL_ARQ}" controls playsinline preload="metadata"></video>`
+    : `<span class="arq-t t-${t} gd"><i>${IC_ARQ[t]}</i></span><p class="mu small">${t === 'pdf' ? 'Toque em Abrir para ver o PDF.' : 'Toque em Baixar para abrir no aparelho.'}</p>`;
+  const ab = $('#arqAbrir'), bx = $('#arqBaixar');
+  if (ab && t !== 'doc') { ab.href = URL_ARQ; ab.hidden = false; }
+  if (bx) { bx.href = URL_ARQ; bx.hidden = false; }
+};
+ACT.editArq = id => {
+  const x = byId(DB.arquivos, id); if (!x) return;
+  const ats = DB.atend.filter(a => a.animalId === x.animalId && a.status !== 'cancelado').sort((a, b) => b.inicio - a.inicio).slice(0, 40);
+  modal(`<form class="frm" data-form="salvaArqEd" data-id="${x.id}">${cabModal('Editar anexo')}
+    <div class="g2"><label>Tipo<select name="cat">${opts(CAT_ARQ, x.cat)}</select></label>
+      <label>Atendimento<select name="atendId">${opts([['', 'Nenhum']].concat(ats.map(a => [a.id, `${dataCurta(a.inicio)} · ${(tipo(a.tipoId) || {}).nome || ''}`])), x.atendId || '')}</select></label></div>
+    <label>Descrição<input name="desc" maxlength="80" value="${esc(x.desc)}"></label>
+    <div class="acoes"><button type="button" class="btn" data-act="verArq" data-id="${x.id}">Voltar</button><button class="btn pri">Salvar</button></div>
+  </form>`);
+};
+FORM.salvaArqEd = f => {
+  const x = byId(DB.arquivos, f.dataset.id); if (!x) return;
+  Object.assign(x, { cat: f.cat.value, atendId: f.atendId.value || null, desc: f.desc.value.trim() });
+  save(); render(); ACT.verArq(x.id); toast('Anexo atualizado.');
+};
+ACT.arqExcluir = async id => {
+  const x = byId(DB.arquivos, id); if (!x || !podeApagarArq(x)) return;
+  if (!await perguntar(`Excluir o anexo <b>${esc(x.desc || x.nome)}</b>? O arquivo é apagado deste aparelho.`, 'Excluir')) return;
+  DB.arquivos = DB.arquivos.filter(y => y.id !== id); save();
+  IDB.del(chaveArq(id)).catch(() => { });
+  const u = MINIS.get(id); if (u) URL.revokeObjectURL(u); MINIS.delete(id);
+  fechar(); render(); toast('Anexo excluído.');
+};
+/* espaço usado (Ajustes) */
+async function usoArmazenamento() {
+  const el = $('#usoArq'); if (!el) return;
+  const n = (DB.arquivos || []).length, tot = (DB.arquivos || []).reduce((s, x) => s + (x.tam || 0), 0);
+  let livre = '';
+  try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); livre = ` · cabem cerca de ${fmtTam(Math.max(0, e.quota - e.usage))} a mais`; } } catch (e) { }
+  el.textContent = `${n} ${n === 1 ? 'anexo' : 'anexos'} (${fmtTam(tot)})${livre}.`;
+}
+
+/* demonstração: alguns anexos fictícios gerados na hora */
+function pdfFicticio(titulo, linhas) {
+  const e = s => s.replace(/[\\()]/g, m => '\\' + m);
+  const c = ['BT', '/F1 17 Tf', '56 770 Td', `(${e(titulo)}) Tj`, '/F1 10 Tf', '0 -22 Td', '(DOCUMENTO FICTÍCIO - DEMONSTRAÇÃO DO SISTEMA LOVET) Tj', '/F1 12 Tf', '0 -34 Td']
+    .concat(...linhas.map(l => [`(${e(l)}) Tj`, '0 -19 Td'])).concat(['ET']).join('\n');
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', `<< /Length ${c.length} >>\nstream\n${c}\nendstream`];
+  let s = '%PDF-1.4\n'; const off = [];
+  objs.forEach((o, i) => { off.push(s.length); s += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = s.length;
+  s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+  return new Blob([Uint8Array.from(s, ch => ch.charCodeAt(0) & 255)], { type: 'application/pdf' });
+}
+function raioXFicticio(rotulo) {
+  return new Promise(res => {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 1100; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(450, 550, 80, 450, 550, 700); gr.addColorStop(0, '#2b3437'); gr.addColorStop(1, '#070909'); g.fillStyle = gr; g.fillRect(0, 0, 900, 1100);
+    g.fillStyle = 'rgba(225,235,235,.78)'; g.shadowColor = 'rgba(255,255,255,.35)'; g.shadowBlur = 24;
+    const osso = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); };
+    osso(380, 40, 120, 470, 50); osso(345, 455, 190, 95, 45);   // fêmur
+    osso(355, 585, 175, 80, 35); osso(390, 625, 105, 460, 45);  // tíbia
+    g.beginPath(); g.ellipse(560, 520, 30, 40, 0, 0, 7); g.fill();   // patela
+    g.shadowBlur = 0; g.fillStyle = 'rgba(180,190,195,.95)'; osso(470, 610, 26, 190, 8);  // placa
+    g.fillStyle = '#0c1012'; [640, 680, 720, 760].forEach(y => { g.beginPath(); g.arc(483, y, 6, 0, 7); g.fill(); });
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '600 26px sans-serif'; g.fillText(rotulo, 40, 1060);
+    g.font = '700 22px sans-serif'; g.fillStyle = 'rgba(255,210,120,.9)'; g.fillText('IMAGEM FICTÍCIA · DEMONSTRAÇÃO', 40, 60);
+    c.toBlob(b => res(b), 'image/jpeg', 0.84);
+  });
+}
+async function anexosDemo(lista) {
+  try {
+    await IDB.limpaPrefixo('demo:');
+    for (const [x, gera] of lista) {
+      const b = await gera();
+      const mini = x.tipo.startsWith('image/') ? await new Promise(r => { const i = new Image(), u = URL.createObjectURL(b); i.onload = () => { paraBlob(i, i.naturalWidth, i.naturalHeight, 360, 0.72).then(m => { URL.revokeObjectURL(u); r(m); }); }; i.onerror = () => r(null); i.src = u; }) : null;
+      x.tam = b.size;
+      await IDB.put('demo:' + x.id, b, mini);
+    }
+    save(); MINIS.clear(); preencheMinis();
+  } catch (e) { }
+}
+
 function gerarDemo() {
   DB = novoDB(); DB.demo = true; DB.demoVer = DEMO_VER;
   let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -1814,7 +2096,21 @@ function gerarDemo() {
   [['Material de fisioterapia (faixas e bolas)', 236, 2, 'Material'], ['Conta de energia', 418.9, 9, 'Despesa'], ['Produtos de limpeza', 87.5, 1, 'Despesa']].forEach(([desc, valor, dd, cat], i) => {
     DB.caixa.push({ id: uid() + 'd' + i, ts: addDias(hoje, -dd) + 10 * 36e5, tipo: 'S', valor, forma: 'PIX', desc, ref: null, vetId: null, animalId: null, cat, uid: rec.id });
   });
+  /* anexos fictícios (os arquivos são gerados na hora, depois de salvar) */
+  const pacN = nm => DB.animais.find(a => a.nome === nm);
+  const anexosLista = [];
+  const addArq = (nm, cat, desc, nomeArq, tipoA, gera) => {
+    const an = pacN(nm); if (!an) return;
+    const av = DB.atend.find(a => a.animalId === an.id && a.tipoId === tAval.id && a.status === 'atendido');
+    const x = { id: 'arq' + anexosLista.length + uid(), animalId: an.id, atendId: av ? av.id : null, nome: nomeArq, tipo: tipoA, tam: 0, cat, desc, criadoEm: av ? av.inicio + 40 * 6e4 : agora, criadoPor: av ? av.vetId : rec.id };
+    DB.arquivos.push(x); anexosLista.push([x, gera]);
+  };
+  addArq('Thor', 'Raio-X', 'Raio-X do joelho direito, pós-operatório', 'raiox-joelho-thor.jpg', 'image/jpeg', () => raioXFicticio('Thor · joelho direito · pós-operatório'));
+  addArq('Thor', 'Laudo', 'Laudo do ortopedista', 'laudo-ortopedista-thor.pdf', 'application/pdf', async () => pdfFicticio('Laudo ortopédico - Thor', ['Paciente: Thor, Golden Retriever, macho, 31 kg.', 'Ruptura do ligamento cruzado cranial no joelho direito.', 'Realizada TPLO com placa e quatro parafusos.', 'Indicada reabilitação: 10 sessões, 2 vezes por semana.', 'Restrição de exercício por 8 semanas.']));
+  addArq('Mel', 'Laudo', 'Laudo da tomografia da coluna', 'tomografia-mel.pdf', 'application/pdf', async () => pdfFicticio('Tomografia da coluna - Mel', ['Paciente: Mel, Dachshund, fêmea.', 'Extrusão de disco entre T12 e T13, com compressão medular.', 'Sugere-se descompressão cirúrgica e fisioterapia.']));
+  addArq('Amora', 'Receita', 'Receita da medicação', 'receita-amora.pdf', 'application/pdf', async () => pdfFicticio('Receita - Amora', ['Condroitina e glucosamina: 1 comprimido ao dia, por 60 dias.', 'Dipirona: 10 gotas se houver dor, até 3 vezes ao dia.']));
   save();
+  anexosDemo(anexosLista);
 }
 
 /* =============================================================

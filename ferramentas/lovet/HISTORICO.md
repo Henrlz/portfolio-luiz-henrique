@@ -47,6 +47,16 @@ Sistema de agenda para uma clínica de reabilitação veterinária com três vet
    - Ao tocar em **Atendido**, o formulário certo já abre. Na agenda, a pessoa toca no horário do paciente e encontra o botão verde *Atendido* no detalhe.
    - A ficha do paciente mostra o resumo da anamnese, a linha do tempo das evoluções e a dor ao longo do tratamento.
    - A lista de terapias pode ser editada em **Ajustes**.
+9. **Anexos do paciente** (17/12/2026): exames, raio-X, laudos, receitas, fotos, vídeos e termos assinados.
+   - **Onde ficam:** os arquivos vão para o **IndexedDB** do aparelho (banco `lovet_arquivos`, áreas `arq` e `mini`, chaves `modo:id`). O `localStorage` tem só uns 5 MB e não comporta arquivos. Em `DB.arquivos` fica só a ficha de cada arquivo: nome, tipo, tamanho, categoria, descrição e atendimento.
+   - **Na ficha do paciente**, o card "Anexos" mostra as miniaturas e tem o botão "Anexar". No celular aparece também o botão "Foto", que abre a câmera.
+   - **No detalhe do atendimento** aparece "Anexos desta sessão", que liga o arquivo àquele atendimento.
+   - **Tamanho:** até 50 MB por arquivo. Fotos grandes são reduzidas para 2000 px em JPEG, e uma miniatura é gerada para fotos e vídeos.
+   - **Ver o arquivo:** imagem e vídeo abrem na própria janela; PDF tem os botões Abrir e Baixar.
+   - **Excluir:** só a administração ou quem anexou.
+   - **Ajustes** mostra quanto espaço os anexos usam.
+   - **Limitação:** os anexos ficam **só no aparelho** onde foram adicionados e **não entram no backup** em JSON. Uma base compartilhada (Firebase Storage, por exemplo) resolve isso quando o sistema for oficial.
+   - **Demonstração:** tem um raio-X ilustrado e três PDFs, todos marcados como fictícios. Eles são gerados na hora, em `anexosDemo()`.
 
 ## Commits
 
@@ -59,6 +69,7 @@ Sistema de agenda para uma clínica de reabilitação veterinária com três vet
 | 20fc032 | Cada veterinária vê só a própria agenda |
 | 3b32247 | Layout para celular, correções de bugs e card no portfólio |
 | 0c2aff5 | Prontuário: anamnese e evolução das sessões |
+| (este) | Anexos do paciente (IndexedDB) |
 
 ## Pendências e perguntas para a cliente
 
@@ -81,6 +92,7 @@ Sistema de agenda para uma clínica de reabilitação veterinária com três vet
 
 - Sirva a pasta do repositório com qualquer servidor estático e abra `ferramentas/lovet/index.html`. A demonstração é gerada sozinha.
 - Nos testes desta fase foi usado o Edge sem interface (`--headless --screenshot`), carregando um `_teste.html` temporário que abria o app num iframe e executava os passos. Esse arquivo **não vai para o repositório**.
+- Para testar anexos, não use `--virtual-time-budget`: o tempo virtual não espera o IndexedDB. Nos testes dos anexos, o Edge foi controlado pelo protocolo de depuração (`--remote-debugging-port`), esperando em tempo real antes do print.
 
 ## Convenções
 
