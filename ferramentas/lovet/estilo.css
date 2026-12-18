@@ -375,7 +375,10 @@ button.item:hover{background:var(--bg)}
 .espc input:focus-visible+span{box-shadow:0 0 0 3px var(--verde-cl)}
 
 /* ---------- saudação ---------- */
-.ola{margin-bottom:12px}
+.ola{margin-bottom:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ola>div{min-width:0}
+.ola .exp{flex:none;margin-top:2px}
+@media (max-width:640px){.ola .exp{padding:7px 9px}.ola .exp span{display:none}}
 .ola h1{font-size:22px}
 .ola p{color:var(--mu);font-size:14px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .ola p b{color:var(--tx)}

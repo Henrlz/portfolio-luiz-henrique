@@ -412,7 +412,8 @@ VIEWS.agenda = () => {
     ? `<span class="t-l">${dataLonga(AG.data)}</span><span class="t-c">${DIAS[new Date(AG.data).getDay()]}, ${new Date(AG.data).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '')}</span>`
     : `${dataCurta(s0)} a ${dataCurta(addDias(s0, 6))}`;
   const hoje = AG.modo === 'dia' ? AG.data === dia0() : s0 === semana0(Date.now());
-  return `<div class="ola"><h1>${saud()}, ${esc(curto(ME.nome))}</h1><p>${resumoHoje(ME)}</p></div>
+  return `<div class="ola"><div><h1>${saud()}, ${esc(curto(ME.nome))}</h1><p>${resumoHoje(ME)}</p></div>
+      <button class="btn sm exp" data-act="backup" title="Baixar uma cópia de todos os dados" aria-label="Exportar os dados">${IC_BAIXAR}<span>Exportar dados</span></button></div>
     <div class="ag-barra">
       <div class="ag-nav">
         <button class="ic" data-act="agMove" data-id="-1" aria-label="Anterior">${IC.ant}</button>
@@ -1649,12 +1650,15 @@ FORM.salvaCodigo = f => {
   if (DB.users.some(x => x !== ME && confere(n, x))) return toast('Escolha outro código.');
   ME.salt = uid(); ME.hash = hashCodigo(n, ME.salt); save(); fechar(); toast('Código trocado.');
 };
+/* exportar: botão na agenda (qualquer pessoa, os dados já estão no próprio aparelho) e em Ajustes */
+const IC_BAIXAR = svg('<path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14"/>');
 ACT.backup = () => {
+  if (!ME) return;
   const b = new Blob([JSON.stringify(DB)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = `lovet-backup-${isoD(Date.now())}.json`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Backup baixado.');
+  toast(VIEW === 'agenda' ? 'Arquivo baixado. É só enviar esse arquivo.' : 'Backup baixado.');
 };
 CHG.restaurar = el => {
   const file = el.files && el.files[0]; if (!file) return;
@@ -2150,8 +2154,9 @@ setInterval(() => {
 /* início */
 (function boot() {
   load();
-  /* a demonstração se renova depois de 3 dias, para as datas ficarem sempre atuais */
-  if (MODO === 'demo' && (!DB.users.length || DB.demoVer !== DEMO_VER || Date.now() - (DB.criadoEm || 0) > 3 * 864e5)) gerarDemo();
+  /* a renovação automática a cada 3 dias foi desligada (17/12/2026): a clínica usou esta cópia
+     com dados de verdade, que precisam ser exportados antes de passar para lovet-clinica.vercel.app */
+  if (MODO === 'demo' && (!DB.users.length || DB.demoVer !== DEMO_VER)) gerarDemo();
   try {
     const s = JSON.parse(localStorage.getItem(SKEY) || 'null');
     if (s && s.modo === MODO && s.ate > Date.now()) { const u = user(s.uid); if (u && u.ativo) ME = u; }
