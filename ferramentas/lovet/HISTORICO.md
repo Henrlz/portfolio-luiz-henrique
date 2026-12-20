@@ -98,3 +98,8 @@ Sistema de agenda para uma clínica de reabilitação veterinária com três vet
 
 - Commits em português, começando com "LoVet: ...".
 - Nada de dados reais de clientes, senhas ou chaves no repositório. O repositório é público. Os telefones da demonstração são falsos, no formato (43) 90000-01xx.
+
+## Endereço antigo redireciona (20/12/2026)
+
+- A clínica passou a usar https://lovet-clinica.vercel.app/. Quem abre este endereço é levado para lá.
+- Exceções: `?demo` abre a demonstração (é o link do cartão no portfólio) e `?antiga` abre esta cópia com os dados que ficaram salvos no navegador.
